@@ -1,133 +1,100 @@
 # plant
 
-Prove your CI checks can fail.
+Prove your CI checks can fail. plant runs each check against an input it must
+reject, and fails your build when the check stays green.
 
-A green CI check means "nothing I looked at was wrong". It does not say whether
-the check looked. `plant` runs each check against an input it must reject, a
-planted bad input, and fails when the check stays green. It also runs the check
-on the real input first and fails if that baseline is already red, and it fails
-when there is nothing to compare.
+A green check means "nothing I looked at was wrong". It does not say whether
+the check looked. A linter pointed at the wrong directory, a test step that
+exits 0 when it finds no tests, or a verifier that skips a missing file is still
+green. plant finds these by planting a known-bad input and requiring red.
 
-**Status: work in progress, pre-1.0.** The interface below is the design target.
+## Vision
 
-## The idea in one picture
+The goal is that a required CI check counts as evidence only after a planted
+bad input has turned it red, and that this is re-proved on every run rather
+than assumed once. plant is the small, boring tool that does the proving.
 
-```text
-known-bad input (planted) --> the check --> red?   yes: the check can fail
-                                            green? no:  the check is fail-open
+## Why use it
+
+- **It holds itself to the same rule.** plant's own CI plants a fail-open
+  check, a red baseline, a missing plant, a hang and an empty manifest, and
+  each must be caught ([`ci-controls.toml`](ci-controls.toml), job
+  `plant self-controls` in [`ci.yml`](.github/workflows/ci.yml)).
+- **The GitHub Action installs a verified release.** With `version:` set, it
+  runs plant only if `SHA256SUMS.txt` is cosign-signed by plant's release
+  workflow for exactly that tag and the archive matches
+  ([`action/install.sh`](action/install.sh)).
+- **Ready-made control packs** for evidence bundles, lockfiles, proof gates,
+  sieve and sigil, each with a stand-in that must come out fail-open
+  ([`examples/`](examples)).
+
+## Quick start
+
+Install a release (Linux x86_64 shown; aarch64 Linux and Apple silicon
+archives are on the [releases page](https://github.com/pulseengine/plant/releases)):
+
+```sh
+curl -fsSLO https://github.com/pulseengine/plant/releases/download/v0.5.1/plant-v0.5.1-x86_64-unknown-linux-musl.tar.gz
+tar -xzf plant-v0.5.1-x86_64-unknown-linux-musl.tar.gz
 ```
 
-## Manifest
-
-Each repository lists its controls in `ci-controls.toml`:
+Say your CI runs `sh check.sh`, which must fail when a `TODO` is left in
+`src/`. Plant a file with a TODO in `ci-controls/todo-left/src/main.rs`, and
+list the control in `ci-controls.toml` at the repository root:
 
 ```toml
 [[control]]
-id     = "empty-artifact-list"
-check  = "Verification gate"                 # the CI check this protects
-run    = "python3 tools/run_verification.py" # command, run from a scratch copy
-plant  = "ci-controls/empty-artifact-list"   # files overlaid onto the copy
-expect = "fail"
-stderr_or_stdout_matches = "nothing ran"     # optional
+id    = "todo-left"
+check = "no TODOs"                    # the CI check this control protects
+run   = "sh check.sh"                 # the check's command
+plant = "ci-controls/todo-left"       # files overlaid on a scratch copy of HEAD
+stderr_or_stdout_matches = "TODO"     # the red must be for this reason
 ```
 
-`plant` never touches your working tree: each control runs in a scratch copy of
-`HEAD`.
+Commit, then run `plant`:
 
-## Running it
-
-```sh
-plant                      # ./ci-controls.toml
-plant path/to/manifest.toml --only empty-artifact-list --format json
-plant docs verdicts        # embedded docs: manifest, verdicts, exit-codes, mechanics
+```text
+PASS  todo-left  [no TODOs]: planted run exited 1, output matched
+1 control(s): 1 passed, 0 failed
 ```
 
-Exit codes: 0 every control passed; 1 a control failed or nothing was
-compared; 2 plant could not run.
+If `check.sh` stops noticing, the same run reports
+`FAIL  todo-left  [no TODOs]: FAIL-OPEN: planted run exited 0, the check did not notice the plant`
+and exits 1. plant never touches your working tree; each control runs in a
+scratch copy of `HEAD`, first unplanted (it must be green), then planted (it
+must be red).
 
-## GitHub Action
+In GitHub Actions, pin the action by commit SHA:
 
 ```yaml
-jobs:
-  ci-controls:
-    # plant runs the manifest's commands: keep fork pull requests off
-    # self-hosted runners.
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pulseengine/plant@<commit-sha>
-        with:
-          manifest: ci-controls.toml   # default
-          only: ""                      # space-separated ids, default all
-          format: text                  # or json
-          version: ""                   # e.g. 0.5.0: install that release
-          artifact: ""                  # e.g. plant-report: upload the report
+- uses: actions/checkout@v4
+- uses: pulseengine/plant@<commit-sha>   # v0.5.1
+  with:
+    version: 0.5.1
 ```
 
-With `version` set, the action installs that plant release and verifies it
-before running it. The sums must be signed by plant's own release workflow for
-exactly that tag (cosign), the archive must match its signed sha256, and the
-binary must report the version; it needs curl and tar. Without `version` it
-builds plant from its own source, which needs Rust. Either way it needs git and
-bash, refuses to run under `pull_request_target`, and fails the step with
-plant's exit code. With `format: json`, the report carries a `run` block
-(branch, date, `plant_verified`) that `plant census` reads. The report is
-uploaded as the CI artifact named by `artifact`, also when plant fails; give
-each plant step in a workflow its own name. The upload is off by default: the
-report holds the tail of each control's command output, and GitHub masks
-secrets in the log but not in artifacts. Turn it on only when no control's
-command can print a secret.
+## Status
 
-`scripts/census-collect.sh DIR OWNER/REPO...` fetches what `plant census DIR
---month YYYY-MM` reads: each repository's required checks (branch protection
-and rulesets), workflows, manifest, and newest `plant-report` artifact from
-the default branch. It uses your own gh login and stores no token; reading
-classic branch protection needs admin read, and a repository whose protection
-cannot be read stops the run. It needs gh, jq and unzip. Pin the action by commit SHA.
+Work in progress, pre-1.0; releases are GitHub pre-releases.
 
-## plant guard
+| part | state |
+|---|---|
+| `plant` controls runner, verdicts, exit codes 0/1/2 | works |
+| GitHub Action (verified install, report artifact) | works |
+| `plant guard` (no fork PR reaches a self-hosted runner) | works |
+| `plant census` (which required checks a plant has turned red) | prototype |
+| `plant guard` as a WASI component | prototype: CI runs it under wasmtime; kiln waits for kiln v0.9.1 |
 
-`plant guard` checks that no fork pull request can reach a self-hosted
-runner: every `runs-on` must be a hosted image or the fail-closed same-repo
-form, every self-hosted label must be one the repository declares, and no
-self-hosted job may run under a trigger a fork can cause. It is the shared
-checker for pulseengine repositories, ported from relay's
-`check-selfhosted-fork-guard.rs`.
+## Where to find more
 
-```toml
-# plant-guard.toml
-fallback = "ubuntu-24.04"                            # default
-labels = ["self-hosted", "linux", "x64", "light"]
+- `plant docs` lists the embedded docs: manifest, verdicts, exit codes,
+  mechanics, guard.
+- [docs/action.md](docs/action.md): every Action input, the report artifact,
+  census collection.
+- [docs/guard.md](docs/guard.md): `plant guard`, its config and the WASI build.
+- [docs/DESIGN.md](docs/DESIGN.md): the design and its verdict rules.
+- [artifacts/](artifacts): requirements and hazard analysis, checked by rivet.
 
-[[exempt]]                     # holds only for push/schedule/workflow_dispatch/release
-workflow = "nightly.yml"
-reason = "schedule only"
-```
+## Contributing and licence
 
-```sh
-plant guard            # exit 0 ok, 1 violation or nothing compared, 2 could not read
-plant docs guard       # the full rules
-```
-
-`plant guard` also builds as a WASI (p2) component, work in progress. The
-component build leaves out the controls runner, which starts a shell and git.
-CI job `guard (wasi)` runs it under wasmtime 50.0.2 and requires the native
-guard's stdout and exit code on plant's own workflows and
-`tests/fixtures/guard-wasi`. Two planted controls in `ci-controls.wasi.toml`
-show the job can fail: an unguarded workflow, and a build whose exit codes
-collapse to 0/1. Under kiln 0.9.0 the meld-fused component
-(`meld fuse --reproducible`) agrees with native on the same 7 cases on aarch64
-macOS, and `ci-controls.kiln.toml` holds one planted control for it. CI does
-not run kiln yet: 0.9.0 hangs on x86_64 Linux (kiln#748); the advisory
-`guard (kiln)` job comes back with kiln v0.9.1. Build it with Rust 1.100 or later: with 1.99.1, exit 2 reaches
-the host as 1.
-
-```sh
-cargo build --locked --target wasm32-wasip2 --release
-wasmtime run -S cli-exit-with-code=y --dir .::. \
-  target/wasm32-wasip2/release/plant.wasm guard .
-```
-
-## Licence
-
-Apache-2.0.
+Issues and pull requests are welcome. Apache-2.0.
