@@ -45,10 +45,21 @@ is signed by sigil's release workflow for that tag, and the binary matches.
 Measured on 2026-11-26 with wsc 0.12.1: real gate 6 of 6 PASS, stand-in 6 of 6
 FAIL-OPEN, blind 1 of 1 FAIL-OPEN.
 
+On macOS, wohl v0.7.0's verify.sh falls back to `shasum`, and that branch
+sends the per-file result to /dev/null. trace-altered then goes red with only
+`checksum mismatch against MANIFEST.sha256`, the regex does not match, and
+the control reports FAIL: a red for an unnamed reason. The fixture keeps the
+v0.7.0 bytes, so run the pack on Linux (`sha256sum`) until wohl ships the fix
+(`shasum -a 256 --quiet -c`), found by wohl's adoption on 2026-12-04.
+
 To adopt it in a repository that ships a bundle, unpack the bundle as
 `bundle/` in the fixture and point each control's plant at the real file
 names. Changing wohl's verify.sh also needs the pinned sha256 in
-`tests/bundle.rs` moved.
+`tests/bundle.rs` moved. A job that regenerates `bundle/verify.sh` from the
+repository's own generator must re-hash it into the fixture's
+`MANIFEST.sha256` and into every control's planted `MANIFEST.sha256`;
+otherwise every run goes red on `./verify.sh` before the planted change is
+reached.
 
 Not claimed:
 - that the inner checks prove the evidence is true; they show only that it
