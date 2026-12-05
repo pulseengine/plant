@@ -83,7 +83,7 @@ Work in progress, pre-1.0; releases are GitHub pre-releases.
 | GitHub Action (verified install, report artifact) | works |
 | `plant guard` (no fork PR reaches a self-hosted runner) | works |
 | `plant census` (which required checks a plant has turned red) | prototype |
-| `plant guard` as a WASI component | prototype: CI runs it under wasmtime; kiln waits for kiln v0.9.1 |
+| `plant guard` as a WASI component | prototype: CI runs it under wasmtime, and under kiln (advisory) |
 
 ## Where to find more
 

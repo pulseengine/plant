@@ -197,7 +197,9 @@ jobs:
           tar -xzf "release-assets/plant-${VERSION}-x86_64-unknown-linux-musl.tar.gz" -C bin
           out="docs-out/plant-${BARE}-docs"
           cp README.md "$out/"
-          cp docs/DESIGN.md "$out/"
+          cp docs/DESIGN.md docs/action.md "$out/"
+          # `plant docs guard` writes guard.md below; the repo page differs.
+          cp docs/guard.md "$out/guard-overview.md"
           topics=$(bin/plant docs | sed -n 's/^  \([a-z-]*\) .*/\1/p')
           test -n "$topics"
           for t in $topics; do bin/plant docs "$t" > "$out/$t.md"; done
