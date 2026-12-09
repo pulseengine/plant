@@ -16,6 +16,12 @@ use std::path::Path;
 /// (control id, source file, text replaced, replacement)
 const PLANTS: &[(&str, &str, &str, &str)] = &[
     (
+        "queue-workflow-env",
+        "tests/fixtures/guard-queue/.github/workflows/ci.yml",
+        "name: CI\non:\n",
+        "name: CI\nenv:\n  BASH_ENV: x\non:\n",
+    ),
+    (
         "queue-denylist-form",
         "tests/fixtures/guard-queue/.github/workflows/ci.yml",
         "    runs-on: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'merge_group' && needs.queue-trust.outputs.trusted == 'true'))",

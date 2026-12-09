@@ -221,3 +221,11 @@ run = "cargo run -q -- guard tests/fixtures/guard-queue"
 plant = "ci-controls/queue-hardcoded-output"
 stderr_or_stdout_matches = 'must have exactly one output, `trusted: \$\{\{ steps\.trust\.outputs\.trusted \}\}`'
 # a queue-trust output that is not the action's
+
+[[control]]
+id = "queue-workflow-env"
+check = "plant guard"
+run = "cargo run -q -- guard tests/fixtures/guard-queue"
+plant = "ci-controls/queue-workflow-env"
+stderr_or_stdout_matches = 'has a workflow-level `env:` and a queue form'
+# workflow-level env would reach the queue-trust job's shells

@@ -926,6 +926,15 @@ pub fn check_workflow(name: &str, text: &str, cfg: &Config, exempt: bool) -> Rep
         }
     }
     if queue_jobs > 0 {
+        // Workflow-level env reaches every step of the queue-trust job,
+        // including the shells inside its actions (BASH_ENV is expanded,
+        // command substitution included, before bash reads it). Keep env on
+        // the jobs that need it.
+        if key(doc, "env").is_some() {
+            bad.push(whole(format!(
+                "has a workflow-level `env:` and a queue form; it would reach the `{TRUST_JOB}` job's steps, so set env on the jobs that need it"
+            )));
+        }
         if let Err(reason) = check_trust_job(jobs, cfg) {
             bad.push(Violation {
                 file: name.to_string(),
@@ -1196,6 +1205,13 @@ mod tests {
         bad(
             queue_wf(&trust_job("    env:\n      BASH_ENV: x\n", ""), NEEDS),
             "has key \"env\"",
+        );
+        bad(
+            format!(
+                "env:\n  BASH_ENV: x\n{}",
+                queue_wf(&trust_job("", ""), NEEDS)
+            ),
+            "workflow-level `env:`",
         );
         bad(
             queue_wf(

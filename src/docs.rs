@@ -160,7 +160,9 @@ workflow, listed in each queue-form job's `needs`, of exactly this shape:
         uses: pulseengine/plant/queue-trust@<sha listed in queue_trust>
 It may also carry name and timeout-minutes; any other key (if, env, needs,
 container, ...), a second step, `with:` on the step, or an output other than
-the step's own fails. The job runs on every event: outside merge_group the
+the step's own fails. A workflow using the queue form may not have a
+workflow-level `env:`, which would reach the trust job's steps; set env on
+the jobs that need it. The job runs on every event: outside merge_group the
 action answers false at once. In a merge_group run it installs the plant
 release of its commit, verified, and runs `plant queue-trust`, which answers
 true only when a merge queue entry has this run's head commit and no entry
