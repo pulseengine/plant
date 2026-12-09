@@ -184,8 +184,14 @@ fn action_yml_can_be_listed_on_the_marketplace() {
         name, "plant",
         "the Marketplace refuses an action named after a GitHub account: {name:?}"
     );
-    assert!(doc["branding"]["icon"].as_str().is_some(), "no branding icon");
-    assert!(doc["branding"]["color"].as_str().is_some(), "no branding color");
+    assert!(
+        doc["branding"]["icon"].as_str().is_some(),
+        "no branding icon"
+    );
+    assert!(
+        doc["branding"]["color"].as_str().is_some(),
+        "no branding color"
+    );
 }
 
 /// A stand-in for plant --format json: a pretty report as plant prints it.
