@@ -24,7 +24,7 @@ jobs:
   lean:
     name: proof packs (lean)
     # Fork PRs never reach self-hosted runners (fail-closed same-repo guard).
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","light"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux","x64","light"]') || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-11-15
@@ -57,7 +57,7 @@ jobs:
   kani:
     name: proof packs (kani)
     # Fork PRs never reach self-hosted runners (fail-closed same-repo guard).
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","light"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux","x64","light"]') || 'ubuntu-24.04' }}
     env:
       KANI_VERSION: "0.67.0"
     steps:
@@ -98,7 +98,7 @@ jobs:
   bundle:
     name: proof packs (bundle)
     # Fork PRs never reach self-hosted runners (fail-closed same-repo guard).
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","light"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux","x64","light"]') || 'ubuntu-24.04' }}
     env:
       # wohl v0.7.0's bundle was verified with wsc 0.12.1 (its TOOLING.txt).
       WSC_VERSION: "0.12.1"

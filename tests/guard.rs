@@ -33,7 +33,7 @@ fn guard(dir: &Path, extra: &[&str]) -> Output {
         .unwrap()
 }
 
-const GOOD: &str = "on: [pull_request]\njobs:\n  a:\n    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('[\"self-hosted\",\"light\"]') || 'ubuntu-24.04' }}\n";
+const GOOD: &str = "on: [pull_request]\njobs:\n  a:\n    runs-on: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('[\"self-hosted\",\"light\"]') || 'ubuntu-24.04' }}\n";
 const LABELS: &str = "labels = [\"self-hosted\", \"light\"]\n";
 
 // rivet: verifies REQ-011
@@ -113,7 +113,7 @@ fn aliased(guard_expr: &str, jobs: usize) -> String {
 // rivet: verifies REQ-011
 #[test]
 fn an_aliased_fail_closed_guard_passes() {
-    let expr = "${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('[\"self-hosted\",\"light\"]') || 'ubuntu-24.04' }}";
+    let expr = "${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('[\"self-hosted\",\"light\"]') || 'ubuntu-24.04' }}";
     let r = repo("alias-ok", Some(&aliased(expr, 56)), Some(LABELS));
     let out = guard(&r.0, &[]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");

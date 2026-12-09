@@ -16,6 +16,30 @@ use std::path::Path;
 /// (control id, source file, text replaced, replacement)
 const PLANTS: &[(&str, &str, &str, &str)] = &[
     (
+        "queue-denylist-form",
+        "tests/fixtures/guard-queue/.github/workflows/ci.yml",
+        "    runs-on: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'merge_group' && needs.queue-trust.outputs.trusted == 'true'))",
+        "    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)",
+    ),
+    (
+        "queue-no-trust-job",
+        "tests/fixtures/guard-queue/.github/workflows/ci.yml",
+        "  queue-trust:\n",
+        "  queue-check:\n",
+    ),
+    (
+        "queue-unlisted-action",
+        "tests/fixtures/guard-queue/.github/workflows/ci.yml",
+        "queue-trust@1111111111111111111111111111111111111111",
+        "queue-trust@2222222222222222222222222222222222222222",
+    ),
+    (
+        "queue-hardcoded-output",
+        "tests/fixtures/guard-queue/.github/workflows/ci.yml",
+        "      trusted: ${{ steps.trust.outputs.trusted }}\n",
+        "      trusted: 'true'\n",
+    ),
+    (
         "bundle-verify-drift",
         "examples/bundle/fixture/bundle/verify.sh",
         "    || fail \"signature verifier exited non-zero (verifier: $VERIFIER)\"",
@@ -204,14 +228,14 @@ baseline = false
     (
         "guard-unguarded-site",
         ".github/workflows/ci.yml",
-        "    name: plant self-controls\n    # Fork PRs never reach self-hosted runners (fail-closed same-repo guard).\n    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('[\"self-hosted\",\"linux\",\"x64\",\"light\"]') || 'ubuntu-24.04' }}",
+        "    name: plant self-controls\n    # Fork PRs never reach self-hosted runners (fail-closed same-repo guard).\n    runs-on: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('[\"self-hosted\",\"linux\",\"x64\",\"light\"]') || 'ubuntu-24.04' }}",
         "    name: plant self-controls\n    runs-on: [self-hosted, linux, x64, light]",
     ),
     (
         "guard-bad-label",
         ".github/workflows/ci.yml",
-        "    name: plant self-controls\n    # Fork PRs never reach self-hosted runners (fail-closed same-repo guard).\n    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('[\"self-hosted\",\"linux\",\"x64\",\"light\"]') || 'ubuntu-24.04' }}",
-        "    name: plant self-controls\n    # Fork PRs never reach self-hosted runners (fail-closed same-repo guard).\n    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('[\"self-hosted\",\"linux\",\"x64\",\"}.$l.q{\"]') || 'ubuntu-24.04' }}",
+        "    name: plant self-controls\n    # Fork PRs never reach self-hosted runners (fail-closed same-repo guard).\n    runs-on: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('[\"self-hosted\",\"linux\",\"x64\",\"light\"]') || 'ubuntu-24.04' }}",
+        "    name: plant self-controls\n    # Fork PRs never reach self-hosted runners (fail-closed same-repo guard).\n    runs-on: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('[\"self-hosted\",\"linux\",\"x64\",\"}.$l.q{\"]') || 'ubuntu-24.04' }}",
     ),
 ];
 
