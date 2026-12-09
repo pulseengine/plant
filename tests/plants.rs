@@ -46,6 +46,12 @@ const PLANTS: &[(&str, &str, &str, &str)] = &[
         "        path: ${{ runner.temp }}/plant-report.txt\n",
     ),
     (
+        "action-name-taken",
+        "action.yml",
+        "name: plant ci-controls\n",
+        "name: plant\n",
+    ),
+    (
         "action-upload-skipped-on-red",
         "action.yml",
         "      if: always() && inputs.artifact != ''",

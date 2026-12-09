@@ -64,6 +64,13 @@ plant = "ci-controls/action-uploads-other-file"
 stderr_or_stdout_matches = 'uploads another file than the run step writes'
 
 [[control]]
+id = "action-name-taken"
+check = "Test"
+run = "cargo test --test action action_yml_can_be_listed_on_the_marketplace"
+plant = "ci-controls/action-name-taken"
+stderr_or_stdout_matches = 'the Marketplace refuses an action named after a GitHub account'
+
+[[control]]
 id = "action-upload-skipped-on-red"
 check = "Test"
 run = "cargo test --test action action_uploads_the_report_it_writes_even_when_plant_fails"
