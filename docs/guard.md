@@ -45,3 +45,10 @@ wasmtime run -S cli-exit-with-code=y --dir .::. \
   target/wasm32-wasip2/release/plant.wasm guard .
 ```
 
+
+From the first release built with this workflow, the component ships as
+`plant-X.Y.Z-wasm32-wasip2.wasm`, listed in the cosign-signed
+`SHA256SUMS.txt` (signer `release.yml@refs/tags/vX.Y.Z`) and covered by the
+build provenance. The release job ships it only after the same 7 cases agree
+with the native build under wasmtime. A browser can run it through jco: one
+`instantiate()` per run, since an instance runs once (seam plant#60).
