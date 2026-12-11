@@ -381,3 +381,17 @@ artifacts:
     links:
       - type: satisfies
         target: REQ-034
+
+  - id: FEAT-020
+    type: feature
+    title: Allowlist and queue forms for plant guard, queue-trust action
+    status: implemented
+    release: v0.7.0
+    description: "GUARD/QUEUE_GUARD/MATRIX forms in src/guard.rs, check_trust_job, plant-guard.toml key queue_trust, src/queue_trust.rs and queue-trust/action.yml; planted controls queue-denylist-form, queue-no-trust-job, queue-unlisted-action, queue-hardcoded-output, queue-workflow-env. PR #66."
+    fields:
+      phase: phase-2
+    links:
+      - type: satisfies
+        target: REQ-035
+      - type: satisfies
+        target: REQ-036

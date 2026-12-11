@@ -1170,6 +1170,7 @@ mod tests {
     const NEEDS: &str = "    needs: [queue-trust]\n";
 
     // rivet: verifies REQ-011
+    // rivet: verifies REQ-035
     #[test]
     fn the_allowlist_form_holds_under_merge_group() {
         let r = check(
@@ -1180,6 +1181,7 @@ mod tests {
     }
 
     // rivet: verifies REQ-011
+    // rivet: verifies REQ-036
     #[test]
     fn the_queue_form_needs_its_trust_job_in_the_shape_checked() {
         let ok = check("t.yml", &queue_wf(&trust_job("", ""), NEEDS));
@@ -1229,6 +1231,7 @@ mod tests {
     }
 
     // rivet: verifies REQ-011
+    // rivet: verifies REQ-036
     #[test]
     fn the_matrix_queue_form_needs_the_trust_job_too() {
         let m = cfg()
@@ -1251,6 +1254,7 @@ mod tests {
     }
 
     // rivet: verifies REQ-011
+    // rivet: verifies REQ-036
     #[test]
     fn queue_trust_entries_must_be_shas() {
         assert!(Config::parse("queue_trust = [\"v0.7.0\"]").is_err());
