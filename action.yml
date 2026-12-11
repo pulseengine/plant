@@ -1,6 +1,9 @@
-name: plant
+name: plant ci-controls
 description: Prove your CI checks can fail by running them against planted bad inputs
 author: pulseengine
+branding:
+  icon: check-circle
+  color: green
 
 # Work in progress, pre-1.0. With `version` set, installs that plant release
 # after verifying it (cosign identity of plant's release workflow for that tag,

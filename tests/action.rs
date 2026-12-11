@@ -171,6 +171,29 @@ fn action_uploads_the_report_it_writes_even_when_plant_fails() {
     );
 }
 
+// The Marketplace lists an action only when its name matches no existing
+// action, user or organization; github.com/plant is a user account. The
+// branding is the listing's icon.
+#[test]
+fn action_yml_can_be_listed_on_the_marketplace() {
+    use yaml_rust2::YamlLoader;
+    let text = fs::read_to_string(root().join("action.yml")).unwrap();
+    let doc = &YamlLoader::load_from_str(&text).unwrap()[0];
+    let name = doc["name"].as_str().unwrap();
+    assert_ne!(
+        name, "plant",
+        "the Marketplace refuses an action named after a GitHub account: {name:?}"
+    );
+    assert!(
+        doc["branding"]["icon"].as_str().is_some(),
+        "no branding icon"
+    );
+    assert!(
+        doc["branding"]["color"].as_str().is_some(),
+        "no branding color"
+    );
+}
+
 /// A stand-in for plant --format json: a pretty report as plant prints it.
 fn fake_json_plant(dir: &Path) -> PathBuf {
     let p = dir.join("fake-json-plant");
