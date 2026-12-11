@@ -323,3 +323,29 @@ artifacts:
     links:
       - type: satisfies
         target: SC-1
+
+  - id: REQ-035
+    type: requirement
+    title: plant guard admits self-hosted runs-on only in the allowlist form
+    status: implemented
+    release: v0.7.0
+    description: Runner selection is an allowlist of trusted events. plant guard shall accept a self-hosted runs-on only when the self-hosted branch is reached by push or by a pull_request whose head repository is this repository; every other event takes the hosted fallback. The earlier event_name != 'pull_request' form is rejected with the replacement in the message. Matrix variants change the same way. Owner decision fork-guard-allowlist, 2026-12-09.
+    fields:
+      category: functional
+      priority: must
+    links:
+      - type: satisfies
+        target: SSC-4
+
+  - id: REQ-036
+    type: requirement
+    title: plant guard admits merge_group on self-hosted only behind a checked queue-trust job
+    status: approved
+    release: v0.7.0
+    description: The queue form adds merge_group when needs.queue-trust.outputs.trusted is 'true'. plant guard shall accept it only with a queue-trust job of the checked shape (hosted or allowlist runs-on, one step uses pulseengine/plant/queue-trust at a SHA listed in plant-guard.toml queue_trust, outputs.trusted from that step, no job env, no workflow-level env) listed in needs. plant queue-trust reports trusted only when an entry has the run's head commit, no entry is cross-repository, and every entry was read; errors give false. Held at approved until a first adopter measures on a live merge queue whether GITHUB_TOKEN can read mergeQueue, whether a dequeue changes later heads, and that the trust job waits under 2 minutes.
+    fields:
+      category: functional
+      priority: should
+    links:
+      - type: satisfies
+        target: SSC-4

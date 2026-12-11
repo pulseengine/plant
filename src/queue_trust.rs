@@ -206,6 +206,7 @@ mod tests {
     }
 
     // rivet: verifies REQ-011
+    // rivet: verifies REQ-036
     #[test]
     fn same_repo_queue_with_this_head_is_trusted() {
         let r = resp(&[("aaaa", 1, json!(false)), (HEAD, 2, json!(false))]);
@@ -213,6 +214,7 @@ mod tests {
     }
 
     // rivet: verifies REQ-011
+    // rivet: verifies REQ-036
     #[test]
     fn a_fork_entry_anywhere_in_the_queue_is_not_trusted() {
         // ahead of this run's entry: its code is in this group
@@ -225,6 +227,7 @@ mod tests {
     }
 
     // rivet: verifies REQ-011
+    // rivet: verifies REQ-036
     #[test]
     fn a_run_whose_head_left_the_queue_is_not_trusted() {
         let r = resp(&[("cccc", 2, json!(false))]);
@@ -233,6 +236,7 @@ mod tests {
     }
 
     // rivet: verifies REQ-011
+    // rivet: verifies REQ-036
     #[test]
     fn unreadable_or_partial_answers_are_not_trusted() {
         assert!(!verdict(HEAD, &json!({"errors": [{"message": "x"}]})).trusted);
