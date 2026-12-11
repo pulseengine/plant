@@ -4,8 +4,9 @@
 use std::fs;
 use std::path::Path;
 
-const GUARD: &str = "runs-on: ${{ (github.event_name != 'pull_request' || \
-github.event.pull_request.head.repo.full_name == github.repository) && \
+const GUARD: &str = "runs-on: ${{ (github.event_name == 'push' || \
+(github.event_name == 'pull_request' && \
+github.event.pull_request.head.repo.full_name == github.repository)) && \
 fromJSON('[\"self-hosted\",\"linux\",\"x64\",\"light\"]') || 'ubuntu-24.04' }}";
 
 // rivet: verifies REQ-008

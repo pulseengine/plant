@@ -11,6 +11,8 @@ mod guard;
 mod manifest;
 mod northstar;
 #[cfg(not(target_os = "wasi"))]
+mod queue_trust;
+#[cfg(not(target_os = "wasi"))]
 mod report;
 #[cfg(not(target_os = "wasi"))]
 mod runner;
@@ -76,6 +78,9 @@ enum Cmd {
         #[arg(long, value_enum, default_value_t = Format::Text)]
         format: Format,
     },
+    /// Report whether every merge queue entry is from this repository (merge_group runs)
+    #[cfg(not(target_os = "wasi"))]
+    QueueTrust,
     /// Check that no workflow can route a fork pull request to a self-hosted runner
     Guard {
         /// Repository root holding .github/workflows
@@ -156,6 +161,10 @@ fn plant_main() -> ExitCode {
                 ExitCode::SUCCESS
             }
         };
+    }
+    #[cfg(not(target_os = "wasi"))]
+    if let Some(Cmd::QueueTrust) = &cli.command {
+        return ExitCode::from(queue_trust::run());
     }
     if let Some(Cmd::Guard {
         dir,

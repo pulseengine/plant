@@ -1,0 +1,5 @@
+# Fixture for the queue form of runs-on (`plant docs guard`). The SHA is a
+# stand-in; a repository lists the reviewed commit of
+# pulseengine/plant/queue-trust it runs.
+labels = ["self-hosted", "linux", "x64", "light"]
+queue_trust = ["1111111111111111111111111111111111111111"]

@@ -113,16 +113,23 @@ Reads DIR/.github/workflows/*.yml and *.yaml and fails unless no fork pull
 request can reach a self-hosted runner. Ported from pulseengine/relay's
 check-selfhosted-fork-guard.rs (relay#695), itself from ordeal#322.
 
-Accepted runs-on values:
+Runner selection is an allowlist of trusted events. Accepted runs-on values:
   - a hosted image: ubuntu-*, macos-*, windows-*;
-  - the fail-closed form, with the configured fallback image:
-      ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","light"]') || 'ubuntu-24.04' }}
-  - its matrix variant, with matrix.runner values that are hosted images or
-    label lists containing "self-hosted";
+  - the allowlist form, with the configured fallback image (self-hosted for
+    push and for a pull request from this repository, hosted otherwise):
+      ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux","x64","light"]') || 'ubuntu-24.04' }}
+  - the queue form, which adds merge_group when the workflow's queue-trust
+    job reports that every merge queue entry is from this repository:
+      ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'merge_group' && needs.queue-trust.outputs.trusted == 'true')) && fromJSON('[...]') || 'ubuntu-24.04' }}
+  - the matrix variant of either, `(<allowlist or queue> ... ||
+    !contains(matrix.runner, 'self-hosted')) && matrix.runner || '<fallback>'`,
+    with matrix.runner values that are hosted images or label lists
+    containing "self-hosted";
   - ${{ matrix.<key> }} whose every literal value is a hosted image.
 Hosted images are exact names (ubuntu-24.04, ubuntu-24.04-arm, macos-15,
 windows-2022, the -latest aliases, ...); `ubuntu-gpu` is a label, not an image.
-Everything else fails: plain label lists, bare labels, the fail-open
+Everything else fails: the earlier `github.event_name != 'pull_request' ||`
+form (reported with its replacement), plain label lists, bare labels, the fail-open
 `head.repo.fork && ... ||` form, swapped branches, runners from needs, inputs,
 vars or github.*, block-list or map runs-on, a matrix or include computed at
 run time, a self-hosted matrix runner outside the matrix form, a job with no
@@ -140,8 +147,27 @@ Anchors and aliases are resolved before judging: a guard stated once as
 `runs-on: &guard ...` and reused as `runs-on: *guard` is judged at every
 alias, so an aliased fail-open guard fails on each job that uses it.
 
-merge_group is trusted as in relay's original: code from a fork runs on
-self-hosted once a maintainer queues the pull request.
+The queue form holds only with a job named `queue-trust` in the same
+workflow, listed in each queue-form job's `needs`, of exactly this shape:
+  queue-trust:
+    runs-on: <a hosted image or the allowlist form>
+    permissions:
+      pull-requests: read
+    outputs:
+      trusted: ${{ steps.trust.outputs.trusted }}
+    steps:
+      - id: trust
+        uses: pulseengine/plant/queue-trust@<sha listed in queue_trust>
+It may also carry name and timeout-minutes; any other key (if, env, needs,
+container, ...), a second step, `with:` on the step, or an output other than
+the step's own fails. A workflow using the queue form may not have a
+workflow-level `env:`, which would reach the trust job's steps; set env on
+the jobs that need it. The job runs on every event: outside merge_group the
+action answers false at once. In a merge_group run it installs the plant
+release of its commit, verified, and runs `plant queue-trust`, which answers
+true only when a merge queue entry has this run's head commit and no entry
+is from another repository; any error answers false, which selects the
+hosted fallback.
 
 Config, DIR/plant-guard.toml (or --config):
   fallback = "ubuntu-24.04"            # the hosted image a fork falls back to;
@@ -149,6 +175,8 @@ Config, DIR/plant-guard.toml (or --config):
   labels = ["self-hosted", "linux", "x64", "light"]   # provisioned labels
   trusted_workflows = ["pulseengine/jig/.github/workflows/*.yml"]
                                        # reusable workflows a job may call
+  queue_trust = ["<40-hex sha>"]       # reviewed commits of
+                                       # pulseengine/plant/queue-trust
   [[exempt]]                           # may select labels without the form
   workflow = "nightly.yml"
   reason = "schedule only"
@@ -164,6 +192,10 @@ the ref is a 40-hex commit SHA (a tag or branch can move), the job has no
 runs-on, and every trigger of the calling workflow is in the list above.
 The runners the called workflow selects are not visible here: run plant
 guard in the repository that owns it.
+
+A queue_trust entry is a 40-hex commit SHA. It is listed here, not only
+pinned in the workflow, because a commit pushed to a fork of plant also
+resolves as pulseengine/plant@<sha>.
 
 Exit: 0 all fail-closed, 1 a violation or nothing compared, 2 could not read
 the workflows or the config. --format json prints schema plant.guard.v1.
