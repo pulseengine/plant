@@ -2,8 +2,11 @@
 
 
 `plant guard` checks that no fork pull request can reach a self-hosted
-runner: every `runs-on` must be a hosted image or the fail-closed same-repo
-form, every self-hosted label must be one the repository declares, and no
+runner. Runner selection is an allowlist of trusted events: every `runs-on`
+must be a hosted image, the allowlist form (self-hosted for push and for a
+pull request from this repository), or the queue form, which adds
+merge_group when the workflow's `queue-trust` job reports that every merge
+queue entry is from this repository, every self-hosted label must be one the repository declares, and no
 self-hosted job may run under a trigger a fork can cause. It is the shared
 checker for pulseengine repositories, ported from relay's
 `check-selfhosted-fork-guard.rs`.
@@ -12,6 +15,7 @@ checker for pulseengine repositories, ported from relay's
 # plant-guard.toml
 fallback = "ubuntu-24.04"                            # default
 labels = ["self-hosted", "linux", "x64", "light"]
+queue_trust = ["<40-hex sha>"]                       # reviewed pulseengine/plant/queue-trust commits
 
 [[exempt]]                     # holds only for push/schedule/workflow_dispatch/release
 workflow = "nightly.yml"

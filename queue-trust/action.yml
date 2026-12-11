@@ -1,0 +1,45 @@
+name: plant queue-trust
+description: Report whether every merge queue entry comes from this repository, for plant guard's queue form of runs-on
+author: pulseengine
+
+# The only step of a workflow's `queue-trust` job (plant guard checks that
+# shape; see `plant docs guard`). Outside merge_group it answers false at
+# once and downloads nothing. In a merge_group run it installs the plant
+# release named by this commit's Cargo.toml, verified as the main action
+# does (cosign identity of plant's release workflow for that tag, sha256
+# from the signed sums), and runs `plant queue-trust`. No inputs: the
+# verdict depends only on the run's own context and the merge queue.
+
+outputs:
+  trusted:
+    description: "'true' only in a merge_group run whose every merge queue entry comes from this repository"
+    value: ${{ steps.trust.outputs.trusted }}
+
+runs:
+  using: composite
+  steps:
+    - name: install cosign
+      if: github.event_name == 'merge_group'
+      uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      with:
+        cosign-release: 'v2.4.1'
+    # plant guard rejects env on this job and on the workflow; the shell
+    # also drops BASH_ENV and ENV, and the event comes from the github
+    # context, not the environment.
+    - name: decide
+      id: trust
+      shell: env -u BASH_ENV -u ENV bash --noprofile --norc -eo pipefail {0}
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        PLANT_EVENT: ${{ github.event_name }}
+        PLANT_ACTION: ${{ github.action_path }}
+        PLANT_ROOT: ${{ runner.temp }}/plant-queue-trust
+      run: |
+        if [ "$PLANT_EVENT" != merge_group ]; then
+          echo "queue-trust: trusted=false (event $PLANT_EVENT is not merge_group)"
+          echo "trusted=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        version=$(sed -n 's/^version = "\([0-9][0-9.]*\)"$/\1/p' "$PLANT_ACTION/../Cargo.toml" | head -1)
+        "$PLANT_ACTION/../action/install.sh" "$version" "$PLANT_ROOT"
+        "$PLANT_ROOT/bin/plant" queue-trust

@@ -187,3 +187,45 @@ check = "Test"
 run = "cargo test --test census census_matches_the_committed_expected_file"
 plant = "ci-controls/census-aggregate-counted"
 stderr_or_stdout_matches = '"context": "Test",\s*"class": "aggregate"'
+
+# plant guard's queue form (fork-guard decision C): each plant breaks one
+# rule of tests/fixtures/guard-queue, which passes unplanted.
+[[control]]
+id = "queue-denylist-form"
+check = "plant guard"
+run = "cargo run -q -- guard tests/fixtures/guard-queue"
+plant = "ci-controls/queue-denylist-form"
+stderr_or_stdout_matches = 'ci\.yml:\d+ \(test\): runs-on uses the `github\.event_name != .pull_request.` form; runner selection is an allowlist of trusted events'
+# the earlier != form under a merge_group trigger
+
+[[control]]
+id = "queue-no-trust-job"
+check = "plant guard"
+run = "cargo run -q -- guard tests/fixtures/guard-queue"
+plant = "ci-controls/queue-no-trust-job"
+stderr_or_stdout_matches = 'has no `queue-trust` job'
+# the queue form with no queue-trust job
+
+[[control]]
+id = "queue-unlisted-action"
+check = "plant guard"
+run = "cargo run -q -- guard tests/fixtures/guard-queue"
+plant = "ci-controls/queue-unlisted-action"
+stderr_or_stdout_matches = 'must run pulseengine/plant/queue-trust@<sha> with the SHA listed in plant-guard\.toml queue_trust'
+# a queue-trust job running an unlisted SHA
+
+[[control]]
+id = "queue-hardcoded-output"
+check = "plant guard"
+run = "cargo run -q -- guard tests/fixtures/guard-queue"
+plant = "ci-controls/queue-hardcoded-output"
+stderr_or_stdout_matches = 'must have exactly one output, `trusted: \$\{\{ steps\.trust\.outputs\.trusted \}\}`'
+# a queue-trust output that is not the action's
+
+[[control]]
+id = "queue-workflow-env"
+check = "plant guard"
+run = "cargo run -q -- guard tests/fixtures/guard-queue"
+plant = "ci-controls/queue-workflow-env"
+stderr_or_stdout_matches = 'has a workflow-level `env:` and a queue form'
+# workflow-level env would reach the queue-trust job's shells
