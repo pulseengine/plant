@@ -34,8 +34,8 @@ Install a release (Linux x86_64 shown; aarch64 Linux and Apple silicon
 archives are on the [releases page](https://github.com/pulseengine/plant/releases)):
 
 ```sh
-curl -fsSLO https://github.com/pulseengine/plant/releases/download/v0.6.0/plant-v0.6.0-x86_64-unknown-linux-musl.tar.gz
-tar -xzf plant-v0.6.0-x86_64-unknown-linux-musl.tar.gz
+curl -fsSLO https://github.com/pulseengine/plant/releases/download/v0.7.0/plant-v0.7.0-x86_64-unknown-linux-musl.tar.gz
+tar -xzf plant-v0.7.0-x86_64-unknown-linux-musl.tar.gz
 ```
 
 Say your CI runs `sh check.sh`, which must fail when a `TODO` is left in
@@ -68,9 +68,9 @@ In GitHub Actions, pin the action by commit SHA:
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: pulseengine/plant@<commit-sha>   # v0.6.0
+- uses: pulseengine/plant@<commit-sha>   # v0.7.0
   with:
-    version: 0.6.0
+    version: 0.7.0
 ```
 
 ## Status
