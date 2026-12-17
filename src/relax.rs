@@ -701,6 +701,7 @@ mod tests {
     }
 
     // rivet: verifies REQ-037
+    // rivet: verifies REQ-SEAM-RELAX
     #[test]
     fn rules_file_adds_paths_and_keys() {
         let r = Rules::parse(

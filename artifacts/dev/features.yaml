@@ -407,3 +407,5 @@ artifacts:
     links:
       - type: satisfies
         target: REQ-037
+      - type: satisfies
+        target: REQ-SEAM-RELAX
