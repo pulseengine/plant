@@ -205,8 +205,8 @@ fn plant_main() -> ExitCode {
                 eprintln!("plant relax: {e}");
                 ExitCode::from(2)
             }
-            Ok((d, body, r)) => {
-                let report = relax::check(&d, &body, &r);
+            Ok((d, body, r, logs)) => {
+                let report = relax::check(&d, &body, &r, &logs);
                 match format {
                     Format::Text => println!("{}", relax::text(&report)),
                     Format::Json => println!("{}", relax::json(&report)),
@@ -262,7 +262,7 @@ fn relax_inputs(
     base: &str,
     body_file: Option<&std::path::Path>,
     rules: Option<&std::path::Path>,
-) -> Result<(String, String, relax::Rules), String> {
+) -> Result<RelaxInputs, String> {
     use std::io::Read as _;
     let read = |p: &std::path::Path| {
         std::fs::read_to_string(p).map_err(|e| format!("cannot read {}: {e}", p.display()))
@@ -300,8 +300,31 @@ fn relax_inputs(
         }
     };
     let r = relax::Rules::parse(&rules_text).map_err(|e| format!("rules: {e}"))?;
-    Ok((d, body, r))
+    // Decision logs come from the base ref when plant runs git, so an entry
+    // the PR adds does not count. With --diff they come from the working tree.
+    let mut logs = Vec::new();
+    for path in r.logs() {
+        let content = if diff.is_some() {
+            std::fs::read_to_string(&path).ok()
+        } else {
+            #[cfg(not(target_os = "wasi"))]
+            {
+                relax::git_show(base, &path)
+            }
+            #[cfg(target_os = "wasi")]
+            {
+                None
+            }
+        };
+        if let Some(c) = content {
+            logs.push((path, c));
+        }
+    }
+    Ok((d, body, r, logs))
 }
+
+/// The diff, the PR body, the rules and each decision log as (path, content).
+type RelaxInputs = (String, String, relax::Rules, Vec<(String, String)>);
 
 /// Running controls spawns a shell and git, which a WASI component cannot do
 /// on its own; the component build carries guard, relax (with --diff), census, docs

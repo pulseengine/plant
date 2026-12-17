@@ -44,6 +44,23 @@ pub struct Rules {
     /// Paths never examined.
     #[serde(default)]
     pub ignore: Vec<String>,
+    /// Decision logs an id must appear in (default: DEFAULT_LOGS). They are
+    /// read at the base ref, so an entry the PR itself adds does not count.
+    #[serde(default)]
+    pub decision_logs: Vec<String>,
+}
+
+/// Decision logs read when the rules file names none.
+pub const DEFAULT_LOGS: &[&str] = &["decisions.yaml", "DECISIONS.md", "docs/decisions.md"];
+
+impl Rules {
+    pub fn logs(&self) -> Vec<String> {
+        if self.decision_logs.is_empty() {
+            DEFAULT_LOGS.iter().map(|s| s.to_string()).collect()
+        } else {
+            self.decision_logs.clone()
+        }
+    }
 }
 
 impl Rules {
@@ -84,7 +101,12 @@ pub struct Finding {
 pub struct Report {
     pub files: usize,
     pub findings: Vec<Finding>,
+    /// The first id in the PR body that a decision log holds.
     pub decision: Option<String>,
+    /// Every id the PR body names.
+    pub cited: Vec<String>,
+    /// The decision logs that were found and read.
+    pub logs_read: Vec<String>,
 }
 
 impl Report {
@@ -95,8 +117,8 @@ impl Report {
             .count()
     }
 
-    /// 0: nothing relaxed, or relaxed under a decision id; 1: relaxed without
-    /// one, or an empty diff (nothing compared).
+    /// 0: nothing relaxed, or relaxed under a decision id a log holds; 1:
+    /// relaxed without one, or an empty diff (nothing compared).
     pub fn exit_code(&self) -> u8 {
         if self.files == 0 || (self.relaxations() > 0 && self.decision.is_none()) {
             1
@@ -106,11 +128,27 @@ impl Report {
     }
 }
 
-/// The first owner decision id in the PR body, if any.
-pub fn decision_id(body: &str) -> Option<String> {
+/// Every owner decision id in the PR body, in order.
+pub fn decision_ids(body: &str) -> Vec<String> {
     let re =
         Regex::new(r"\bD-\d{8}-[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?").expect("static regex");
-    re.find(body).map(|m| m.as_str().to_string())
+    let mut out: Vec<String> = Vec::new();
+    for m in re.find_iter(body) {
+        if !out.iter().any(|x| x == m.as_str()) {
+            out.push(m.as_str().to_string());
+        }
+    }
+    out
+}
+
+/// Whether a log holds the id as a whole token, not as part of a longer id.
+pub fn log_holds(log: &str, id: &str) -> bool {
+    let re = Regex::new(&format!(
+        r"(?:^|[^A-Za-z0-9._-]){}(?:$|[^A-Za-z0-9_.-]|\.(?:$|[^A-Za-z0-9_-]))",
+        regex::escape(id)
+    ))
+    .expect("escaped id");
+    log.lines().any(|l| re.is_match(l))
 }
 
 /// One changed line of the diff.
@@ -123,8 +161,10 @@ struct Change<'a> {
 
 /// Changed lines of a unified diff, in order. Header lines are read only
 /// between `diff --git` and the file's first `@@`.
-fn changes(diff: &str) -> (usize, Vec<Change<'_>>) {
+fn changes(diff: &str) -> (usize, Vec<Change<'_>>, Vec<(&str, &str)>) {
     let mut out = Vec::new();
+    let mut renames = Vec::new();
+    let mut rename_from = "";
     let mut files = 0;
     let (mut old_path, mut new_path): (&str, &str) = ("", "");
     let mut in_hunk = false;
@@ -138,6 +178,14 @@ fn changes(diff: &str) -> (usize, Vec<Change<'_>>) {
             continue;
         }
         if !in_hunk {
+            if let Some(p) = l.strip_prefix("rename from ") {
+                rename_from = p;
+                continue;
+            }
+            if let Some(p) = l.strip_prefix("rename to ") {
+                renames.push((rename_from, p));
+                continue;
+            }
             if let Some(p) = l.strip_prefix("--- ") {
                 old_path = p.strip_prefix("a/").unwrap_or(p);
                 if files == 0 {
@@ -186,7 +234,7 @@ fn changes(diff: &str) -> (usize, Vec<Change<'_>>) {
             new_line += 1;
         }
     }
-    (files, out)
+    (files, out, renames)
 }
 
 fn start(range: Option<&str>, sign: char) -> usize {
@@ -321,7 +369,7 @@ fn numeric_setting(text: &str) -> Option<(String, f64)> {
 
 /// Sort the diff's changed lines. `files` is the number of files in the diff.
 pub fn classify(diff: &str, rules: &Rules) -> (usize, Vec<Finding>) {
-    let (files, changes) = changes(diff);
+    let (files, changes, renames) = changes(diff);
     let or_true = Regex::new(r"\|\|\s*(?:true\b|:(?:\s|$|;)|exit\s+0\b)").expect("static regex");
     let coe = Regex::new(r"^\s*(?:-\s+)?continue-on-error\s*:\s*(.+?)\s*(?:#.*)?$")
         .expect("static regex");
@@ -401,15 +449,40 @@ pub fn classify(diff: &str, rules: &Rules) -> (usize, Vec<Finding>) {
             text: format!("{k}: {old} -> {new}"),
         });
     }
+    // A rename shows no content lines. Moving a required list away drops its
+    // entries; moving a file onto a ledger path adds its entries.
+    for (from, to) in renames {
+        let moved = |kind| Finding {
+            direction: Direction::Relax,
+            kind,
+            file: from.to_string(),
+            line: 0,
+            text: format!("renamed to {to}"),
+        };
+        if is_required(from, rules) && !is_required(to, rules) {
+            out.push(moved("required list moved"));
+        }
+        if is_ledger(to, rules) && !is_ledger(from, rules) {
+            out.push(moved("ledger moved in"));
+        }
+    }
     (files, out)
 }
 
-pub fn check(diff: &str, body: &str, rules: &Rules) -> Report {
+/// `logs` holds (path, content) of each decision log found at the base.
+pub fn check(diff: &str, body: &str, rules: &Rules, logs: &[(String, String)]) -> Report {
     let (files, findings) = classify(diff, rules);
+    let cited = decision_ids(body);
+    let decision = cited
+        .iter()
+        .find(|id| logs.iter().any(|(_, c)| log_holds(c, id)))
+        .cloned();
     Report {
         files,
         findings,
-        decision: decision_id(body),
+        decision,
+        cited,
+        logs_read: logs.iter().map(|(p, _)| p.clone()).collect(),
     }
 }
 
@@ -434,9 +507,19 @@ pub fn text(r: &Report) -> String {
         "OK".to_string()
     } else if let Some(d) = &r.decision {
         format!("OK under owner decision {d}")
-    } else {
+    } else if r.cited.is_empty() {
         "FAIL: a gate is relaxed and the PR body names no owner decision id (D-YYYYMMDD-...)"
             .to_string()
+    } else {
+        let logs = if r.logs_read.is_empty() {
+            "no decision log was found at the base".to_string()
+        } else {
+            format!("not in {}", r.logs_read.join(", "))
+        };
+        format!(
+            "FAIL: a gate is relaxed and the PR body's decision id {} does not resolve: {logs}",
+            r.cited.join(", ")
+        )
     };
     let _ = write!(
         s,
@@ -466,6 +549,8 @@ pub fn json(r: &Report) -> String {
         "relax": r.relaxations(),
         "tighten": r.findings.len() - r.relaxations(),
         "decision": r.decision,
+        "cited": r.cited,
+        "logs_read": r.logs_read,
         "findings": findings,
         "exit": r.exit_code(),
     })
@@ -481,6 +566,7 @@ pub fn git_diff(base: &str) -> Result<String, String> {
             "--no-color",
             "--no-ext-diff",
             "--unified=0",
+            "--no-renames",
             &format!("{base}...HEAD"),
         ])
         .output()
@@ -492,6 +578,19 @@ pub fn git_diff(base: &str) -> Result<String, String> {
         ));
     }
     String::from_utf8(out.stdout).map_err(|_| "git diff output is not UTF-8".to_string())
+}
+
+/// A file as committed at `rev`; None when it does not exist there.
+#[cfg(not(target_os = "wasi"))]
+pub fn git_show(rev: &str, path: &str) -> Option<String> {
+    let out = std::process::Command::new("git")
+        .args(["show", &format!("{rev}:{path}")])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    String::from_utf8(out.stdout).ok()
 }
 
 #[cfg(test)]
@@ -634,24 +733,63 @@ mod tests {
         );
     }
 
+    fn log(content: &str) -> Vec<(String, String)> {
+        vec![("decisions.yaml".to_string(), content.to_string())]
+    }
+
     // rivet: verifies REQ-037
     #[test]
-    fn a_relaxation_passes_only_under_a_decision_id() {
+    fn a_relaxation_passes_only_under_a_decision_id_the_log_holds() {
         let d = diff(".github/workflows/ci.yml", "+    continue-on-error: true\n");
-        assert_eq!(check(&d, "no id here", &rules()).exit_code(), 1);
+        let l = log("- id: D-20261217-relax-guard\n  by: owner\n");
+        assert_eq!(check(&d, "no id here", &rules(), &l).exit_code(), 1);
         assert_eq!(
-            check(&d, "D-2026-12-17-x is malformed", &rules()).exit_code(),
+            check(&d, "D-2026-12-17-x is malformed", &rules(), &l).exit_code(),
             1
         );
-        let ok = check(&d, "Per owner decision D-20261217-relax-guard.", &rules());
+        let ok = check(
+            &d,
+            "Per owner decision D-20261217-relax-guard.",
+            &rules(),
+            &l,
+        );
         assert_eq!(ok.decision.as_deref(), Some("D-20261217-relax-guard"));
         assert_eq!(ok.exit_code(), 0);
+        // a well-formed id the log does not hold is fabricated
+        let made_up = check(&d, "Per D-20261218-made-up.", &rules(), &l);
+        assert_eq!(made_up.exit_code(), 1);
+        assert!(text(&made_up).contains("does not resolve"));
+        // no log at all: nothing resolves
+        assert_eq!(
+            check(&d, "D-20261217-relax-guard", &rules(), &[]).exit_code(),
+            1
+        );
+    }
+
+    // rivet: verifies REQ-037
+    #[test]
+    fn a_log_holds_whole_ids_only() {
+        let id = "D-20261217-relax-guard";
+        assert!(log_holds("id: D-20261217-relax-guard\n", id));
+        assert!(log_holds("see D-20261217-relax-guard.\n", id));
+        assert!(!log_holds("id: D-20261217-relax-guard-2\n", id));
+        assert!(!log_holds("id: D-20261217-relax\n", id));
+        assert!(!log_holds("id: XD-20261217-relax-guard\n", id));
+    }
+
+    // rivet: verifies REQ-037
+    #[test]
+    fn a_rename_that_moves_a_list_away_relaxes() {
+        let d = "diff --git a/.github/required-contexts.txt b/old/contexts.txt\nsimilarity index 100%\nrename from .github/required-contexts.txt\nrename to old/contexts.txt\n";
+        assert_eq!(kinds(d), vec![(Direction::Relax, "required list moved")]);
+        let d = "diff --git a/notes.txt b/allowlist.txt\nsimilarity index 100%\nrename from notes.txt\nrename to allowlist.txt\n";
+        assert_eq!(kinds(d), vec![(Direction::Relax, "ledger moved in")]);
     }
 
     // rivet: verifies REQ-037
     #[test]
     fn an_empty_diff_compares_nothing() {
-        let r = check("", "", &rules());
+        let r = check("", "", &rules(), &[]);
         assert_eq!(r.exit_code(), 1);
         assert!(text(&r).contains("nothing compared"));
     }

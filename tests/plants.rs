@@ -16,6 +16,12 @@ use std::path::Path;
 /// (control id, source file, text replaced, replacement)
 const PLANTS: &[(&str, &str, &str, &str)] = &[
     (
+        "relax-fabricated-id",
+        "tests/fixtures/relax-decided/body.txt",
+        "D-20261217-relax-guard",
+        "D-20261218-made-up",
+    ),
+    (
         "relax-continue-on-error",
         "tests/fixtures/relax/pr.diff",
         "-    continue-on-error: true\n",

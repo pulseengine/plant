@@ -2,8 +2,8 @@
 
 `plant relax` checks a pull request's diff for changes that relax a CI gate.
 It fails when a gate is relaxed and the PR body names no owner decision id
-(`D-YYYYMMDD-...`, for example `D-20261217-relax-guard`). Tightening a gate
-never needs an id.
+(`D-YYYYMMDD-...`, for example `D-20261217-relax-guard`) that a committed
+decision log holds. Tightening a gate never needs an id.
 
 ```sh
 plant relax                                    # git diff origin/main...HEAD, body from $PLANT_PR_BODY
@@ -24,9 +24,28 @@ Each kind applies to an added or removed line in the diff:
 | floor | the number goes down | keys with a min, minimum, floor, threshold or coverage token, or fail-under; rules `floors` |
 | ceiling | the number goes up | max plus warnings, failures, errors, findings or violations; rules `ceilings` |
 
+A rename that moves a required list away, or moves a file onto a ledger path,
+also relaxes. plant's own `git diff` runs with `--no-renames`, so such a move
+shows as a deletion plus an addition. Diffs piped in with renames are
+handled too.
+
 The reverse of each is reported as a tightening. Comment lines and blank
 lines in lists are not entries. `|| true` in source code is logic, so it is
 not counted there.
+
+## Decision logs
+
+A well-formed id is not enough. The id must appear, as a whole token, in a
+decision log: `decisions.yaml`, `DECISIONS.md` or `docs/decisions.md` by
+default, or the files listed under `decision_logs` in the rules file. Rivet
+design-decision files can be listed there too.
+
+In the default mode, plant reads each log as committed at the base ref
+(`git show BASE:path`). An entry the pull request adds to the log therefore
+does not count. The log only grows through a merged, reviewed change.
+
+With `--diff`, the logs are read from the working tree. Use `--diff` for
+local runs and planted controls, not for the CI gate.
 
 ## Rules file
 
@@ -39,6 +58,7 @@ required: ["ci/gates.md"]              # a removed line relaxes
 floors: [harnesses]                    # a lower number relaxes
 ceilings: [allowed_regressions]        # a higher number relaxes
 ignore: ["vendor/**"]                  # never examined
+decision_logs: ["decisions.yaml"]      # replaces the default logs
 ```
 
 `*` matches within one path segment, and `**/` matches any number of
@@ -46,8 +66,9 @@ leading segments.
 
 ## In a workflow
 
-Pass the body through the environment, never by interpolating it into a
-shell line:
+plant reads the PR body only from `--body-file` or the `PLANT_PR_BODY`
+variable. It never runs it or passes it to a shell. PR text is data, so pass
+it through `env:` and never interpolate it into a `run:` line:
 
 ```yaml
 - run: plant relax --base "origin/${{ github.base_ref }}"
@@ -73,6 +94,6 @@ The check does not see:
 - a renamed key;
 - a relaxation in a form or file not listed above.
 
-The decision id is matched by its form only; plant does not check that the
-decision exists. The pilot measures the share of false positives. Above about
+plant cannot see who wrote a decision log entry. The base-ref read only
+ensures the entry was merged before this pull request. The pilot measures the share of false positives. Above about
 30%, the check is dropped or redesigned (owner decision D-20261217-relax-guard).

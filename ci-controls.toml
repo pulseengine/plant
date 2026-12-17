@@ -277,3 +277,11 @@ run = "cargo run -q -- relax --diff tests/fixtures/relax/pr.diff --body-file tes
 plant = "ci-controls/relax-rules-ledger"
 stderr_or_stdout_matches = 'relax: proofs/accepted-gaps\.md:\d+  ledger entry'
 # a ledger named only in the rules file (proves plant-relax.yaml is read)
+
+[[control]]
+id = "relax-fabricated-id"
+check = "plant relax"
+run = "cargo run -q -- relax --diff tests/fixtures/relax-decided/pr.diff --body-file tests/fixtures/relax-decided/body.txt --rules tests/fixtures/relax-decided/plant-relax.yaml"
+plant = "ci-controls/relax-fabricated-id"
+stderr_or_stdout_matches = 'decision id D-20261218-made-up does not resolve'
+# a well-formed decision id that no decision log holds
