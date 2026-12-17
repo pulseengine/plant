@@ -349,3 +349,16 @@ artifacts:
     links:
       - type: satisfies
         target: SSC-4
+
+  - id: REQ-037
+    type: requirement
+    title: plant relax fails a diff that relaxes a gate unless the PR body names an owner decision id
+    status: implemented
+    release: v0.8.0
+    description: "plant relax shall sort a unified diff's changed lines into relax or tighten. Relax: continue-on-error added, || true / || : / || exit 0 added in workflow, shell, make, just, YAML or TOML files, a required-contexts entry removed, a ledger entry added, a floor lowered, a ceiling raised. It shall exit 1 when a relaxation is found and the PR body holds no D-YYYYMMDD-... id, and also on an empty diff (nothing compared). It shall exit 0 otherwise and 2 when it cannot run. A YAML rules file (plant-relax.yaml, read by rivet-yaml) adds paths and keys. Owner decision D-20261217-relax-guard. Kill criterion: false positives above ~30% over the pilot (pulseengine.eu, sigil) mean the check is dropped or redesigned."
+    fields:
+      category: functional
+      priority: must
+    links:
+      - type: constraint-satisfies
+        target: SC-7

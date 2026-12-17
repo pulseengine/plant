@@ -229,3 +229,51 @@ run = "cargo run -q -- guard tests/fixtures/guard-queue"
 plant = "ci-controls/queue-workflow-env"
 stderr_or_stdout_matches = 'has a workflow-level `env:` and a queue form'
 # workflow-level env would reach the queue-trust job's shells
+
+[[control]]
+id = "relax-continue-on-error"
+check = "plant relax"
+run = "cargo run -q -- relax --diff tests/fixtures/relax/pr.diff --body-file tests/fixtures/relax/body.txt --rules tests/fixtures/relax/plant-relax.yaml"
+plant = "ci-controls/relax-continue-on-error"
+stderr_or_stdout_matches = 'relax: \.github/workflows/ci\.yml:\d+  continue-on-error'
+# a continue-on-error added to a workflow job
+
+[[control]]
+id = "relax-or-true"
+check = "plant relax"
+run = "cargo run -q -- relax --diff tests/fixtures/relax/pr.diff --body-file tests/fixtures/relax/body.txt --rules tests/fixtures/relax/plant-relax.yaml"
+plant = "ci-controls/relax-or-true"
+stderr_or_stdout_matches = 'relax: \.github/workflows/ci\.yml:\d+  error swallowed'
+# an error swallowed with || true in a workflow step
+
+[[control]]
+id = "relax-required-context"
+check = "plant relax"
+run = "cargo run -q -- relax --diff tests/fixtures/relax/pr.diff --body-file tests/fixtures/relax/body.txt --rules tests/fixtures/relax/plant-relax.yaml"
+plant = "ci-controls/relax-required-context"
+stderr_or_stdout_matches = 'relax: \.github/required-contexts\.txt:\d+  required context'
+# a context removed from required-contexts.txt
+
+[[control]]
+id = "relax-ledger"
+check = "plant relax"
+run = "cargo run -q -- relax --diff tests/fixtures/relax/pr.diff --body-file tests/fixtures/relax/body.txt --rules tests/fixtures/relax/plant-relax.yaml"
+plant = "ci-controls/relax-ledger"
+stderr_or_stdout_matches = 'relax: verification/assume-ledger\.toml:\d+  ledger entry'
+# an entry added to an assume ledger
+
+[[control]]
+id = "relax-floor"
+check = "plant relax"
+run = "cargo run -q -- relax --diff tests/fixtures/relax/pr.diff --body-file tests/fixtures/relax/body.txt --rules tests/fixtures/relax/plant-relax.yaml"
+plant = "ci-controls/relax-floor"
+stderr_or_stdout_matches = 'relax: ci/coverage\.toml:\d+  floor'
+# a coverage floor lowered
+
+[[control]]
+id = "relax-rules-ledger"
+check = "plant relax"
+run = "cargo run -q -- relax --diff tests/fixtures/relax/pr.diff --body-file tests/fixtures/relax/body.txt --rules tests/fixtures/relax/plant-relax.yaml"
+plant = "ci-controls/relax-rules-ledger"
+stderr_or_stdout_matches = 'relax: proofs/accepted-gaps\.md:\d+  ledger entry'
+# a ledger named only in the rules file (proves plant-relax.yaml is read)

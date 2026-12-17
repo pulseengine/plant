@@ -11,6 +11,11 @@ pub const TOPICS: &[(&str, &str, &str)] = &[
         GUARD,
     ),
     (
+        "relax",
+        "plant relax: a relaxed gate needs an owner decision id",
+        RELAX,
+    ),
+    (
         "census",
         "plant census: which required checks a plant turned red",
         CENSUS,
@@ -252,3 +257,5 @@ Not claimed: that a covered check is a good check, or that an uncovered one
 is fail-open. A job name built from an expression (a matrix) is not resolved,
 so its contexts show as uncovered.
 "#;
+
+const RELAX: &str = include_str!("../docs/relax.md");

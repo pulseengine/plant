@@ -178,3 +178,21 @@ artifacts:
     links:
       - type: prevents
         target: H-6
+
+  - id: H-7
+    type: hazard
+    title: A CI gate is weakened in a PR without an owner decision
+    status: draft
+    description: A PR lowers a floor, adds continue-on-error or || true, drops a required context or adds a ledger entry, and the weakening merges as routine work. Every check stays green, so nothing reports the lost assurance.
+    links:
+      - type: leads-to-loss
+        target: L-1
+
+  - id: SC-7
+    type: system-constraint
+    title: A relaxed gate merges only with an owner decision id in the PR
+    status: draft
+    description: A diff that relaxes a gate fails its check unless the PR body names an owner decision (D-YYYYMMDD-...).
+    links:
+      - type: prevents
+        target: H-7

@@ -1,0 +1,1 @@
+Tightens the Kani gate and raises the coverage floor.

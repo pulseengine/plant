@@ -395,3 +395,15 @@ artifacts:
         target: REQ-035
       - type: satisfies
         target: REQ-036
+
+  - id: FEAT-021
+    type: feature
+    title: "plant relax: gate-relaxation check over a PR diff"
+    status: implemented
+    release: v0.8.0
+    description: "src/relax.rs, subcommand relax, docs/relax.md (plant docs relax), rules file plant-relax.yaml via rivet-yaml 5072986f. Planted controls on tests/fixtures/relax: relax-continue-on-error, relax-or-true, relax-required-context, relax-ledger, relax-floor, relax-rules-ledger."
+    fields:
+      phase: phase-2
+    links:
+      - type: satisfies
+        target: REQ-037
