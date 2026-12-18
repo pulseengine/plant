@@ -125,12 +125,12 @@ jobs:
     runs-on: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux","x64","light"]') || 'ubuntu-24.04' }}
     timeout-minutes: 30
     env:
-      WASMTIME_VERSION: 50.0.2
-      # sha256 of wasmtime-v50.0.2-x86_64-linux.tar.xz, recorded on 2026-11-27
+      WASMTIME_VERSION: 50.0.5
+      # sha256 of wasmtime-v50.0.5-x86_64-linux.tar.xz, recorded on 2026-12-18
       # after `gh attestation verify --repo bytecodealliance/wasmtime` accepted
-      # it (signer: wasmtime's publish-artifacts.yml at refs/tags/v50.0.2). The
+      # it (signer: wasmtime's publish-artifacts.yml at refs/tags/v50.0.5). The
       # runners have no gh, so CI checks the pinned digest, as for lean.
-      WASMTIME_SHA256: 5db0ca8e838ab95a51ba9acdf11f42888bcd0092dda45a86129ae540c4fa952c
+      WASMTIME_SHA256: 867b5220e10a53ede88101008873b8c3904cd17e09190b564e97bd83e1550d8d
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -175,7 +175,7 @@ jobs:
     timeout-minutes: 30
     env:
       # kiln v0.9.1 fixes the x86_64 Linux load-time hang of 0.9.0 (kiln#748, #737).
-      # meld is the version in varve.toml's layer (covalent 2026.11.28).
+      # meld is pinned here on its own, not taken from varve.toml's layer.
       KILN_VERSION: v0.9.1
       MELD_VERSION: v0.70.0
     steps:
