@@ -126,12 +126,12 @@ jobs:
     runs-on: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux","x64","light"]') || 'ubuntu-24.04' }}
     timeout-minutes: 30
     env:
-      WASMTIME_VERSION: 50.0.5
-      # sha256 of wasmtime-v50.0.5-x86_64-linux.tar.xz, recorded on 2026-12-18
+      WASMTIME_VERSION: 51.0.2
+      # sha256 of wasmtime-v51.0.2-x86_64-linux.tar.xz, recorded on 2026-12-18
       # after `gh attestation verify --repo bytecodealliance/wasmtime` accepted
-      # it (signer: wasmtime's publish-artifacts.yml at refs/tags/v50.0.5). The
+      # it (signer: wasmtime's publish-artifacts.yml at refs/tags/v51.0.2). The
       # runners have no gh, so CI checks the pinned digest, as for lean.
-      WASMTIME_SHA256: 867b5220e10a53ede88101008873b8c3904cd17e09190b564e97bd83e1550d8d
+      WASMTIME_SHA256: e612cc8230a5c48671944e35d5f49ebe485c4280ab5caed201ec52b6e5f6ebfe
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

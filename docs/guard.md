@@ -29,7 +29,7 @@ plant docs guard       # the full rules
 
 `plant guard` also builds as a WASI (p2) component, work in progress. The
 component build leaves out the controls runner, which starts a shell and git.
-CI job `guard (wasi)` runs it under wasmtime 50.0.5 and requires the native
+CI job `guard (wasi)` runs it under wasmtime 51.0.2 and requires the native
 guard's stdout and exit code on plant's own workflows and
 `tests/fixtures/guard-wasi`. Two planted controls in `ci-controls.wasi.toml`
 show the job can fail: an unguarded workflow, and a build whose exit codes
