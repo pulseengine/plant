@@ -342,7 +342,20 @@ artifacts:
     title: plant guard admits merge_group on self-hosted only behind a checked queue-trust job
     status: approved
     release: v0.7.0
-    description: The queue form adds merge_group when needs.queue-trust.outputs.trusted is 'true'. plant guard shall accept it only with a queue-trust job of the checked shape (hosted or allowlist runs-on, one step uses pulseengine/plant/queue-trust at a SHA listed in plant-guard.toml queue_trust, outputs.trusted from that step, no job env, no workflow-level env) listed in needs. plant queue-trust reports trusted only when an entry has the run's head commit, no entry is cross-repository, and every entry was read; errors give false. Held at approved until a first adopter measures on a live merge queue whether GITHUB_TOKEN can read mergeQueue, whether a dequeue changes later heads, and that the trust job waits under 2 minutes.
+    description: The queue form adds merge_group when needs.queue-trust.outputs.trusted is 'true'. plant guard shall accept it only with a queue-trust job of the checked shape (hosted, allowlist or trust-job runs-on, one step uses pulseengine/plant/queue-trust at a SHA listed in plant-guard.toml queue_trust, outputs.trusted from that step, no job env, no workflow-level env) listed in needs. plant queue-trust reports trusted only when an entry has the run's head commit, no entry is cross-repository, and every entry was read; errors give false. Held at approved until a first adopter measures on a live merge queue whether GITHUB_TOKEN can read mergeQueue, whether a dequeue changes later heads, and that the trust job waits under 2 minutes.
+    fields:
+      category: functional
+      priority: should
+    links:
+      - type: satisfies
+        target: SSC-4
+
+  - id: REQ-038
+    type: requirement
+    title: only the queue-trust job, in its checked shape, may start self-hosted in every merge_group run
+    status: implemented
+    release: v0.8.1
+    description: "plant guard shall accept the runs-on form that adds a bare github.event_name == 'merge_group' only on the job named queue-trust, and shall then check that job's whole shape and reject a workflow-level env, also when no job reads its verdict. On any other job the form is a violation. Reason: relay measured hosted merge_group pickup at median 166 s and p90 2623 s over 20 jobs, which every merge would wait for. Owner decision 20261212T090029-309868, accepted 2026-12-18. Wrong if a job of the checked shape can be made to run pull request content, or if a repository uses the form without plant guard as a required check."
     fields:
       category: functional
       priority: should

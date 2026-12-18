@@ -231,6 +231,30 @@ stderr_or_stdout_matches = 'has a workflow-level `env:` and a queue form'
 # workflow-level env would reach the queue-trust job's shells
 
 [[control]]
+id = "trust-form-other-job"
+check = "plant guard"
+run = "cargo run -q -- guard tests/fixtures/guard-trust-job"
+plant = "ci-controls/trust-form-other-job"
+stderr_or_stdout_matches = 'only the `queue-trust` job may, other jobs use the queue form'
+# the trust-job form on a job that runs the pull request code
+
+[[control]]
+id = "trust-form-extra-step"
+check = "plant guard"
+run = "cargo run -q -- guard tests/fixtures/guard-trust-job"
+plant = "ci-controls/trust-form-extra-step"
+stderr_or_stdout_matches = 'must have exactly one step'
+# a second step in a queue-trust job that may start self-hosted
+
+[[control]]
+id = "trust-form-with-input"
+check = "plant guard"
+run = "cargo run -q -- guard tests/fixtures/guard-trust-job"
+plant = "ci-controls/trust-form-with-input"
+stderr_or_stdout_matches = 'has key "with"; it may have only id, name and uses'
+# an input on the queue-trust action
+
+[[control]]
 id = "relax-continue-on-error"
 check = "plant relax"
 run = "cargo run -q -- relax --diff tests/fixtures/relax/pr.diff --body-file tests/fixtures/relax/body.txt --rules tests/fixtures/relax/plant-relax.yaml"

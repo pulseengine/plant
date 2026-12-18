@@ -15,7 +15,8 @@
 //!      deleted fork whose `head.repo` is null fall to the hosted runner. The
 //!      queue form adds `|| (github.event_name == 'merge_group' &&
 //!      needs.queue-trust.outputs.trusted == 'true')` and holds only with a
-//!      `queue-trust` job of the shape check_trust_job accepts;
+//!      `queue-trust` job of the shape check_trust_job accepts. That job alone
+//!      may add a bare `|| github.event_name == 'merge_group'`;
 //!   2. a matrix `runner:` value inside a job whose `runs-on:` is exactly the
 //!      matrix variant of that form, which also sends a self-hosted matrix leg
 //!      to the hosted runner for a foreign head.
@@ -58,6 +59,11 @@ const MATRIX_GUARD: &str = "(github.event_name == 'push' || (github.event_name =
 const QUEUE_MATRIX_GUARD: &str = "(github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'merge_group' && needs.queue-trust.outputs.trusted == 'true') || !contains(matrix.runner, 'self-hosted'))";
 /// The job id the queue forms read their verdict from.
 const TRUST_JOB: &str = "queue-trust";
+/// GUARD plus every merge_group run, for the `queue-trust` job alone. That job
+/// decides for the others, so it cannot read its own verdict; it may start
+/// self-hosted in a merge_group run because check_trust_job holds it to one
+/// SHA-pinned action and no pull request content.
+const TRUST_JOB_GUARD: &str = "(github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || github.event_name == 'merge_group')";
 /// The action a `queue-trust` job must run, pinned by a SHA listed in
 /// plant-guard.toml `queue_trust`.
 const TRUST_ACTION: &str = "pulseengine/plant/queue-trust";
@@ -326,11 +332,14 @@ pub struct Report {
 /// The labels of the fail-closed single-label form, and true when it is the
 /// queue form; None when `v` is neither.
 fn runs_on_form_labels(v: &str, cfg: &Config) -> Option<(Vec<String>, bool)> {
-    let body = v.strip_prefix("${{ ")?;
-    let (queue, rest) = match body.strip_prefix(GUARD) {
-        Some(r) => (false, r),
-        None => (true, body.strip_prefix(QUEUE_GUARD)?),
-    };
+    form_labels(v, GUARD, cfg)
+        .map(|l| (l, false))
+        .or_else(|| form_labels(v, QUEUE_GUARD, cfg).map(|l| (l, true)))
+}
+
+/// The labels `v` selects when it is exactly the single-label form of `guard`.
+fn form_labels(v: &str, guard: &str, cfg: &Config) -> Option<Vec<String>> {
+    let rest = v.strip_prefix("${{ ")?.strip_prefix(guard)?;
     let rest = rest.strip_prefix(" && fromJSON('[")?;
     let end = rest.find("]')")?;
     let labels = &rest[..end];
@@ -338,9 +347,7 @@ fn runs_on_form_labels(v: &str, cfg: &Config) -> Option<(Vec<String>, bool)> {
         return None;
     }
     let list: Vec<String> = serde_json::from_str(&format!("[{labels}]")).ok()?;
-    list.iter()
-        .any(|l| l == "self-hosted")
-        .then_some((list, queue))
+    list.iter().any(|l| l == "self-hosted").then_some(list)
 }
 
 /// The key of `${{ matrix.<ident> }}`, with any spaces or tabs inside the
@@ -603,7 +610,8 @@ fn needs_job(job: &yaml_rust2::yaml::Hash, id: &str) -> bool {
 }
 
 /// The `queue-trust` job a queue form reads. It must run on every event (no
-/// `if`), on a hosted image or the allowlist form, with exactly one step: the
+/// `if`), on a hosted image, the allowlist form or the trust-job form, with
+/// exactly one step: the
 /// queue-trust action at a SHA listed in plant-guard.toml, and nothing that
 /// could change that step's environment. Its `trusted` output must be that
 /// step's output.
@@ -639,13 +647,15 @@ fn check_trust_job(jobs: Option<&yaml_rust2::yaml::Hash>, cfg: &Config) -> Resul
     }
     let runs_on_ok = match key(job, "runs-on") {
         Some(Yaml::String(v)) => {
-            is_hosted(v) || matches!(runs_on_form_labels(v, cfg), Some((_, false)))
+            is_hosted(v)
+                || form_labels(v, GUARD, cfg).is_some()
+                || form_labels(v, TRUST_JOB_GUARD, cfg).is_some()
         }
         _ => false,
     };
     if !runs_on_ok {
         return Err(format!(
-            "`{TRUST_JOB}` must run on a hosted image or the allowlist form, not the queue form"
+            "`{TRUST_JOB}` must run on a hosted image, the allowlist form or the trust-job form, not the queue form"
         ));
     }
     let step = match key(job, "steps") {
@@ -758,6 +768,9 @@ pub fn check_workflow(name: &str, text: &str, cfg: &Config, exempt: bool) -> Rep
     let mut local_calls = 0;
     // Jobs using a queue form; they need the `queue-trust` job.
     let mut queue_jobs = 0;
+    // The `queue-trust` job uses the trust-job form. Its shape is then checked
+    // even when no job reads its verdict.
+    let mut trust_form = false;
     let odd = case_variants(doc);
     if !odd.is_empty() {
         bad.push(whole(format!(
@@ -850,6 +863,15 @@ pub fn check_workflow(name: &str, text: &str, cfg: &Config, exempt: bool) -> Rep
                         }
                     }
                     true
+                } else if let Some(labels) = form_labels(v, TRUST_JOB_GUARD, cfg) {
+                    seen += 1;
+                    check_labels(&labels, &mut bad);
+                    if id == TRUST_JOB {
+                        trust_form = true;
+                    } else {
+                        bad.push(at("runs-on", format!("runs-on selects self-hosted for every merge_group run; only the `{TRUST_JOB}` job may, other jobs use the queue form")));
+                    }
+                    true
                 } else if let Some((_, queue)) = matrix_forms.iter().find(|(f, _)| f == v) {
                     seen += 1 + self_hosted_legs;
                     if *queue {
@@ -925,14 +947,14 @@ pub fn check_workflow(name: &str, text: &str, cfg: &Config, exempt: bool) -> Rep
             bad.push(at("runner", "self-hosted matrix runner in a job whose runs-on is not the fail-closed matrix form".into()));
         }
     }
-    if queue_jobs > 0 {
+    if queue_jobs > 0 || trust_form {
         // Workflow-level env reaches every step of the queue-trust job,
         // including the shells inside its actions (BASH_ENV is expanded,
         // command substitution included, before bash reads it). Keep env on
         // the jobs that need it.
         if key(doc, "env").is_some() {
             bad.push(whole(format!(
-                "has a workflow-level `env:` and a queue form; it would reach the `{TRUST_JOB}` job's steps, so set env on the jobs that need it"
+                "has a workflow-level `env:` and a queue form or trust-job form; it would reach the `{TRUST_JOB}` job's steps, so set env on the jobs that need it"
             )));
         }
         if let Err(reason) = check_trust_job(jobs, cfg) {
@@ -1228,6 +1250,59 @@ mod tests {
         );
         let self_ref = trust_job("", "").replace("runs-on: ubuntu-24.04", &format!("runs-on: ${{{{ {QUEUE_GUARD} && fromJSON('[\"self-hosted\",\"light\"]') || 'ubuntu-24.04' }}}}"));
         bad(queue_wf(&self_ref, NEEDS), "not the queue form");
+    }
+
+    // rivet: verifies REQ-011
+    // rivet: verifies REQ-038
+    #[test]
+    fn only_the_trust_job_in_its_checked_shape_may_take_every_merge_group() {
+        let form = format!("${{{{ {TRUST_JOB_GUARD} && fromJSON('[\"self-hosted\",\"light\"]') || '{DEFAULT_FALLBACK}' }}}}");
+        let own = |extra_job: &str, extra_step: &str| {
+            trust_job(extra_job, extra_step)
+                .replace("runs-on: ubuntu-24.04", &format!("runs-on: {form}"))
+        };
+        let ok = check("t.yml", &queue_wf(&own("", ""), NEEDS));
+        assert!(ok.bad.is_empty() && ok.seen == 2, "{ok:?}");
+
+        let bad = |w: String, want: &str| {
+            let r = check("t.yml", &w);
+            assert!(
+                r.bad.iter().any(|v| v.reason.contains(want)),
+                "{want}: {r:?}"
+            );
+        };
+        let on = "on: [merge_group]";
+        bad(wf(on, &form), "only the `queue-trust` job may");
+        // No job reads the verdict: the shape is checked all the same.
+        let alone = |job: String| format!("{on}\njobs:\n{job}");
+        assert!(check("t.yml", &alone(own("", ""))).bad.is_empty());
+        bad(alone(own("", "      - run: true\n")), "exactly one step");
+        bad(
+            alone(own("", "        with:\n          x: y\n")),
+            "has key \"with\"",
+        );
+        bad(
+            alone(own("    container: x\n", "")),
+            "has key \"container\"",
+        );
+        bad(alone(own("    env:\n      A: x\n", "")), "has key \"env\"");
+        bad(
+            format!("env:\n  BASH_ENV: x\n{}", alone(own("", ""))),
+            "workflow-level `env:`",
+        );
+        bad(
+            alone(own("", "").replace(TRUST_SHA, "main")),
+            "must run pulseengine/plant/queue-trust@<sha>",
+        );
+        bad(
+            alone(own("", "").replace("\"light\"", "\"gpu\"")),
+            "runner label \"gpu\"",
+        );
+        // Still an allowlist: no trigger outside TRUSTED.
+        bad(
+            alone(own("", "")).replace("merge_group]", "pull_request_target]"),
+            "outside the allowlist",
+        );
     }
 
     // rivet: verifies REQ-011

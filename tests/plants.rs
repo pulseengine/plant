@@ -88,6 +88,24 @@ const PLANTS: &[(&str, &str, &str, &str)] = &[
         "      trusted: 'true'\n",
     ),
     (
+        "trust-form-other-job",
+        "tests/fixtures/guard-trust-job/.github/workflows/ci.yml",
+        " || (github.event_name == 'merge_group' && needs.queue-trust.outputs.trusted == 'true'))",
+        " || github.event_name == 'merge_group')",
+    ),
+    (
+        "trust-form-extra-step",
+        "tests/fixtures/guard-trust-job/.github/workflows/ci.yml",
+        "        uses: pulseengine/plant/queue-trust@1111111111111111111111111111111111111111\n",
+        "        uses: pulseengine/plant/queue-trust@1111111111111111111111111111111111111111\n      - run: true\n",
+    ),
+    (
+        "trust-form-with-input",
+        "tests/fixtures/guard-trust-job/.github/workflows/ci.yml",
+        "        uses: pulseengine/plant/queue-trust@1111111111111111111111111111111111111111\n",
+        "        uses: pulseengine/plant/queue-trust@1111111111111111111111111111111111111111\n        with:\n          ref: x\n",
+    ),
+    (
         "bundle-verify-drift",
         "examples/bundle/fixture/bundle/verify.sh",
         "    || fail \"signature verifier exited non-zero (verifier: $VERIFIER)\"",

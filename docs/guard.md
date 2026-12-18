@@ -6,7 +6,9 @@ runner. Runner selection is an allowlist of trusted events: every `runs-on`
 must be a hosted image, the allowlist form (self-hosted for push and for a
 pull request from this repository), or the queue form, which adds
 merge_group when the workflow's `queue-trust` job reports that every merge
-queue entry is from this repository, every self-hosted label must be one the repository declares, and no
+queue entry is from this repository. Only the `queue-trust` job itself may
+start self-hosted in every merge_group run, in a checked shape that runs no
+pull request code. Every self-hosted label must be one the repository declares, and no
 self-hosted job may run under a trigger a fork can cause. It is the shared
 checker for pulseengine repositories, ported from relay's
 `check-selfhosted-fork-guard.rs`.

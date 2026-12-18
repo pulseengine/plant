@@ -155,7 +155,7 @@ alias, so an aliased fail-open guard fails on each job that uses it.
 The queue form holds only with a job named `queue-trust` in the same
 workflow, listed in each queue-form job's `needs`, of exactly this shape:
   queue-trust:
-    runs-on: <a hosted image or the allowlist form>
+    runs-on: <a hosted image, the allowlist form or the trust-job form>
     permissions:
       pull-requests: read
     outputs:
@@ -163,9 +163,17 @@ workflow, listed in each queue-form job's `needs`, of exactly this shape:
     steps:
       - id: trust
         uses: pulseengine/plant/queue-trust@<sha listed in queue_trust>
+The trust-job form starts the job self-hosted in every merge_group run, so the
+jobs waiting on it do not queue for a hosted runner first:
+      ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || github.event_name == 'merge_group') && fromJSON('[...]') || 'ubuntu-24.04' }}
+Only the job named `queue-trust` may use it, and its shape is then checked
+even when no job reads its verdict. Such a run may be for a merge commit that
+carries a fork's code; the job runs none of it (no checkout, one SHA-pinned
+action). That holds only where plant guard is a required check; otherwise
+keep the job on a hosted image.
 It may also carry name and timeout-minutes; any other key (if, env, needs,
 container, ...), a second step, `with:` on the step, or an output other than
-the step's own fails. A workflow using the queue form may not have a
+the step's own fails. A workflow using either form may not have a
 workflow-level `env:`, which would reach the trust job's steps; set env on
 the jobs that need it. The job runs on every event: outside merge_group the
 action answers false at once. In a merge_group run it installs the plant

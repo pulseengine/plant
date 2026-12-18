@@ -396,6 +396,18 @@ artifacts:
       - type: satisfies
         target: REQ-036
 
+  - id: FEAT-022
+    type: feature
+    title: Trust-job form for plant guard
+    status: implemented
+    release: v0.8.1
+    description: "TRUST_JOB_GUARD and form_labels in src/guard.rs; fixture tests/fixtures/guard-trust-job; planted controls trust-form-other-job, trust-form-extra-step, trust-form-with-input."
+    fields:
+      phase: phase-2
+    links:
+      - type: satisfies
+        target: REQ-038
+
   - id: FEAT-021
     type: feature
     title: "plant relax: gate-relaxation check over a PR diff"
