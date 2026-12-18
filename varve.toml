@@ -8,9 +8,10 @@ manifest-version = 1
 [toolchain]
 realm   = "covalent"
 channel = "rolling"
-layer   = "2026.11.28"
-# From `varve list` after `varve install` (counter 29), on 2026-11-27: the first
-# covalent layer with kiln 0.9.0 and meld 0.70.0, the meld version
-# CI's guard (kiln) job uses; that job takes kiln v0.9.1 from kiln's release. The realm's signed line-index names it (greatest counter 29), and
-# `varve verify` checks the manifest against the covalent trust root.
-digest  = "sha256:da7f6b48f875349c020e46ba52958f022db4c03b90b70bf91c718ccbbebbbbce"
+layer   = "2026.12.5"
+# From `varve list` after `varve install` (counter 6 of line 2026.12), on
+# 2026-12-18: wasmtime 51.0.2, which fixes RUSTSEC-2026-0691 and
+# RUSTSEC-2026-0693 (the previous pin, 2026.11.28, dispatched 51.0.0). The
+# realm's signed line-index names it, and `varve verify` checks the manifest
+# against the covalent trust root.
+digest  = "sha256:c132d2edadac835f12e8d718f854085b324e169a009e1dda3c003eb8a1a6c455"
