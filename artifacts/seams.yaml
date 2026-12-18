@@ -39,7 +39,7 @@ artifacts:
           decided_by: "owner (relayed by the pulseengine.eu coordinator, card b047a4)"
           date: "2026-12-17"
           ref: "D-20261217-relax-guard"
-      implemented_by: "plant#70, merged as 4fee27c; first tag v0.8.0 (pending)"
+      implemented_by: "plant#70, merged as 4fee27c; first tag v0.8.0, released 2026-12-18 (exits 2 on non-UTF-8 diffs, plant#76)"
       open_questions:
         - {q: "what share of the pilot's flags are false positives (kill criterion: about 30%)?", owner: pulseengine/pulseengine.eu}
       ```
