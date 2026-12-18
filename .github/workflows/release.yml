@@ -162,9 +162,9 @@ jobs:
     needs: [version-guard]
     runs-on: ubuntu-24.04
     env:
-      WASMTIME_VERSION: 50.0.5
+      WASMTIME_VERSION: 51.0.2
       # The digest ci.yml's guard-wasi job pins; see the provenance note there.
-      WASMTIME_SHA256: 867b5220e10a53ede88101008873b8c3904cd17e09190b564e97bd83e1550d8d
+      WASMTIME_SHA256: e612cc8230a5c48671944e35d5f49ebe485c4280ab5caed201ec52b6e5f6ebfe
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
