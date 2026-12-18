@@ -557,6 +557,13 @@ pub fn json(r: &Report) -> String {
     .to_string()
 }
 
+/// A diff as text. A changed file may hold bytes that are not UTF-8; each
+/// becomes U+FFFD, and the rules, which compare ASCII words, still read the
+/// rest of the line and every other line.
+pub fn diff_text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
 /// The diff from `git diff BASE...HEAD`, run in the current directory.
 #[cfg(not(target_os = "wasi"))]
 pub fn git_diff(base: &str) -> Result<String, String> {
@@ -577,7 +584,7 @@ pub fn git_diff(base: &str) -> Result<String, String> {
             String::from_utf8_lossy(&out.stderr).trim()
         ));
     }
-    String::from_utf8(out.stdout).map_err(|_| "git diff output is not UTF-8".to_string())
+    Ok(diff_text(&out.stdout))
 }
 
 /// A file as committed at `rev`; None when it does not exist there.

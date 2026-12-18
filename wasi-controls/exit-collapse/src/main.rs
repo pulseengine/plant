@@ -267,13 +267,15 @@ fn relax_inputs(
     };
     let d = match diff {
         Some(p) if p.as_os_str() == "-" => {
-            let mut s = String::new();
+            let mut b = Vec::new();
             std::io::stdin()
-                .read_to_string(&mut s)
+                .read_to_end(&mut b)
                 .map_err(|e| format!("cannot read the diff from stdin: {e}"))?;
-            s
+            relax::diff_text(&b)
         }
-        Some(p) => read(p)?,
+        Some(p) => relax::diff_text(
+            &std::fs::read(p).map_err(|e| format!("cannot read {}: {e}", p.display()))?,
+        ),
         #[cfg(not(target_os = "wasi"))]
         None => relax::git_diff(base)?,
         #[cfg(target_os = "wasi")]
