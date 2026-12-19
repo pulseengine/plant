@@ -18,3 +18,21 @@ run = 'action/install.sh 0.5.0 "$(mktemp -d)"'
 plant = "ci-controls/install-wrong-checksum"
 stderr_or_stdout_matches = 'sha256 mismatch for plant-v0\.5\.0-'
 timeout = 300
+
+# A check that still refuses, but only after the download was used. The exit code
+# and the message stay right, so test-refusal.sh looks at what was run and left.
+[[control]]
+id = "install-runs-before-checks"
+check = "action install"
+run = "action/test-refusal.sh 0.5.0"
+plant = "ci-controls/install-runs-before-checks"
+stderr_or_stdout_matches = 'FAIL wrong-checksum: the unverified binary was run'
+timeout = 300
+
+[[control]]
+id = "install-copies-before-checks"
+check = "action install"
+run = "action/test-refusal.sh 0.5.0"
+plant = "ci-controls/install-copies-before-checks"
+stderr_or_stdout_matches = 'FAIL wrong-checksum: the unverified binary is in DEST'
+timeout = 300

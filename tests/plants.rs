@@ -148,6 +148,18 @@ const PLANTS: &[(&str, &str, &str, &str)] = &[
         "      if: inputs.artifact != ''",
     ),
     (
+        "install-runs-before-checks",
+        "action/install.sh",
+        "if ! cosign verify-blob \\\n",
+        "tar -xzf \"$work/$archive\" -C \"$work\" && \"$work/plant\" --version >/dev/null\nif ! cosign verify-blob \\\n",
+    ),
+    (
+        "install-copies-before-checks",
+        "action/install.sh",
+        "if ! cosign verify-blob \\\n",
+        "mkdir -p \"$dest/bin\" && tar -xzf \"$work/$archive\" -C \"$dest/bin\"\nif ! cosign verify-blob \\\n",
+    ),
+    (
         "install-wrong-identity",
         "action/install.sh",
         "identity=\"https://github.com/pulseengine/plant/.github/workflows/release.yml@refs/tags/$tag\"",
