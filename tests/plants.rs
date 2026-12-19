@@ -16,48 +16,6 @@ use std::path::Path;
 /// (control id, source file, text replaced, replacement)
 const PLANTS: &[(&str, &str, &str, &str)] = &[
     (
-        "relax-fabricated-id",
-        "tests/fixtures/relax-decided/body.txt",
-        "D-20261217-relax-guard",
-        "D-20261218-made-up",
-    ),
-    (
-        "relax-continue-on-error",
-        "tests/fixtures/relax/pr.diff",
-        "-    continue-on-error: true\n",
-        "+    continue-on-error: true\n",
-    ),
-    (
-        "relax-or-true",
-        "tests/fixtures/relax/pr.diff",
-        "+      - run: cargo kani\n",
-        "+      - run: cargo kani || true\n",
-    ),
-    (
-        "relax-required-context",
-        "tests/fixtures/relax/pr.diff",
-        "+Kani\n",
-        "-Kani\n",
-    ),
-    (
-        "relax-ledger",
-        "tests/fixtures/relax/pr.diff",
-        "-assume = \"parser-total\"\n",
-        "+assume = \"parser-total\"\n",
-    ),
-    (
-        "relax-floor",
-        "tests/fixtures/relax/pr.diff",
-        "+coverage_floor = 85\n",
-        "+coverage_floor = 75\n",
-    ),
-    (
-        "relax-rules-ledger",
-        "tests/fixtures/relax/pr.diff",
-        "-- gap 7",
-        "+- gap 7",
-    ),
-    (
         "queue-workflow-env",
         "tests/fixtures/guard-queue/.github/workflows/ci.yml",
         "name: CI\non:\n",

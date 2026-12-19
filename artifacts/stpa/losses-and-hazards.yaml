@@ -192,7 +192,7 @@ artifacts:
     type: system-constraint
     title: A relaxed gate merges only with an owner decision id in the PR
     status: draft
-    description: A diff that relaxes a gate fails its check unless the PR body names an owner decision (D-YYYYMMDD-...).
+    description: A diff that relaxes a gate fails its check unless the PR body names an owner decision (D-YYYYMMDD-...). No automated check since plant relax was dropped; review enforces it.
     links:
       - type: prevents
         target: H-7

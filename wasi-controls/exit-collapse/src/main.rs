@@ -12,7 +12,6 @@ mod manifest;
 mod northstar;
 #[cfg(not(target_os = "wasi"))]
 mod queue_trust;
-mod relax;
 #[cfg(not(target_os = "wasi"))]
 mod report;
 #[cfg(not(target_os = "wasi"))]
@@ -82,24 +81,6 @@ enum Cmd {
     /// Report whether every merge queue entry is from this repository (merge_group runs)
     #[cfg(not(target_os = "wasi"))]
     QueueTrust,
-    /// Fail a diff that relaxes a gate unless the PR body names an owner decision id
-    Relax {
-        /// Unified diff to check, `-` for stdin (default: git diff BASE...HEAD)
-        #[arg(long, value_name = "FILE")]
-        diff: Option<PathBuf>,
-        /// Base ref for the default diff
-        #[arg(long, default_value = "origin/main")]
-        base: String,
-        /// File holding the PR body (default: the PLANT_PR_BODY variable)
-        #[arg(long, value_name = "FILE")]
-        body_file: Option<PathBuf>,
-        /// Rules file (default: plant-relax.yaml when present)
-        #[arg(long, value_name = "FILE")]
-        rules: Option<PathBuf>,
-        /// Output format
-        #[arg(long, value_enum, default_value_t = Format::Text)]
-        format: Format,
-    },
     /// Check that no workflow can route a fork pull request to a self-hosted runner
     Guard {
         /// Repository root holding .github/workflows
@@ -185,34 +166,6 @@ fn plant_main() -> ExitCode {
     if let Some(Cmd::QueueTrust) = &cli.command {
         return ExitCode::from(queue_trust::run());
     }
-    if let Some(Cmd::Relax {
-        diff,
-        base,
-        body_file,
-        rules,
-        format,
-    }) = &cli.command
-    {
-        return match relax_inputs(
-            diff.as_deref(),
-            base,
-            body_file.as_deref(),
-            rules.as_deref(),
-        ) {
-            Err(e) => {
-                eprintln!("plant relax: {e}");
-                ExitCode::from(2)
-            }
-            Ok((d, body, r, logs)) => {
-                let report = relax::check(&d, &body, &r, &logs);
-                match format {
-                    Format::Text => println!("{}", relax::text(&report)),
-                    Format::Json => println!("{}", relax::json(&report)),
-                }
-                ExitCode::from(report.exit_code())
-            }
-        };
-    }
     if let Some(Cmd::Guard {
         dir,
         config,
@@ -255,85 +208,14 @@ fn plant_main() -> ExitCode {
     run_controls(&cli)
 }
 
-fn relax_inputs(
-    diff: Option<&std::path::Path>,
-    base: &str,
-    body_file: Option<&std::path::Path>,
-    rules: Option<&std::path::Path>,
-) -> Result<RelaxInputs, String> {
-    use std::io::Read as _;
-    let read = |p: &std::path::Path| {
-        std::fs::read_to_string(p).map_err(|e| format!("cannot read {}: {e}", p.display()))
-    };
-    let d = match diff {
-        Some(p) if p.as_os_str() == "-" => {
-            let mut b = Vec::new();
-            std::io::stdin()
-                .read_to_end(&mut b)
-                .map_err(|e| format!("cannot read the diff from stdin: {e}"))?;
-            relax::diff_text(&b)
-        }
-        Some(p) => relax::diff_text(
-            &std::fs::read(p).map_err(|e| format!("cannot read {}: {e}", p.display()))?,
-        ),
-        #[cfg(not(target_os = "wasi"))]
-        None => relax::git_diff(base)?,
-        #[cfg(target_os = "wasi")]
-        None => {
-            let _ = base;
-            return Err("this WASI build cannot run git; pass --diff".to_string());
-        }
-    };
-    let body = match body_file {
-        Some(p) => read(p)?,
-        None => std::env::var("PLANT_PR_BODY").unwrap_or_default(),
-    };
-    let rules_text = match rules {
-        Some(p) => read(p)?,
-        None => {
-            let p = std::path::Path::new(relax::RULES_FILE);
-            if p.exists() {
-                read(p)?
-            } else {
-                String::new()
-            }
-        }
-    };
-    let r = relax::Rules::parse(&rules_text).map_err(|e| format!("rules: {e}"))?;
-    // Decision logs come from the base ref when plant runs git, so an entry
-    // the PR adds does not count. With --diff they come from the working tree.
-    let mut logs = Vec::new();
-    for path in r.logs() {
-        let content = if diff.is_some() {
-            std::fs::read_to_string(&path).ok()
-        } else {
-            #[cfg(not(target_os = "wasi"))]
-            {
-                relax::git_show(base, &path)
-            }
-            #[cfg(target_os = "wasi")]
-            {
-                None
-            }
-        };
-        if let Some(c) = content {
-            logs.push((path, c));
-        }
-    }
-    Ok((d, body, r, logs))
-}
-
-/// The diff, the PR body, the rules and each decision log as (path, content).
-type RelaxInputs = (String, String, relax::Rules, Vec<(String, String)>);
-
 /// Running controls spawns a shell and git, which a WASI component cannot do
-/// on its own; the component build carries guard, relax (with --diff), census, docs
-/// and north-star only (REQ-018).
+/// on its own; the component build carries guard, census, docs and
+/// north-star only (REQ-018).
 #[cfg(target_os = "wasi")]
 fn run_controls(_cli: &Cli) -> ExitCode {
     eprintln!(
         "plant: running controls needs a host shell and git; this WASI build runs only \
-         guard, relax, census, docs and north-star"
+         guard, census, docs and north-star"
     );
     ExitCode::from(2)
 }

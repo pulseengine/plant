@@ -1,6 +1,0 @@
-diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
---- a/.github/workflows/ci.yml
-+++ b/.github/workflows/ci.yml
-@@ -20,1 +20,2 @@ jobs:
-   kani:
-+    continue-on-error: true

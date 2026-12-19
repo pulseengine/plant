@@ -1,2 +1,0 @@
-# Repository-specific rules for plant relax; each list adds to the defaults.
-ledgers: ["proofs/accepted-gaps.md"]
