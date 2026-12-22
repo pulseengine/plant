@@ -133,7 +133,9 @@ form (reported with its replacement), plain label lists, bare labels, the fail-o
 `head.repo.fork && ... ||` form, swapped branches, runners from needs, inputs,
 vars or github.*, block-list or map runs-on, a matrix or include computed at
 run time, a self-hosted matrix runner outside the matrix form, a job with no
-runs-on, a merge key, a reusable workflow from another repository (`uses:`
+runs-on, a merge key, a YAML tag other than !!str, a control character or Unicode
+line separator (YAML readers disagree on them), a matrix key that differs only
+by case from the one runs-on reads, an expression in a key, a reusable workflow from another repository (`uses:`
 not starting with ./) unless trusted (below), and a file that does not parse
 as YAML. A self-hosted job under a trigger other than push, pull_request, schedule,
 workflow_dispatch, merge_group, release or workflow_call fails. A called
@@ -148,7 +150,7 @@ Anchors and aliases are resolved before judging: a guard stated once as
 alias, so an aliased fail-open guard fails on each job that uses it.
 
 The queue form holds only with a job named `queue-trust` in the same
-workflow, listed in each queue-form job's `needs`, of exactly this shape:
+workflow, listed in each queue-form job's `needs`, of this shape:
   queue-trust:
     runs-on: <a hosted image, the allowlist form or the trust-job form>
     permissions:
@@ -166,6 +168,12 @@ even when no job reads its verdict. Such a run may be for a merge commit that
 carries a fork's code; the job runs none of it (no checkout, one SHA-pinned
 action). That holds only where plant guard is a required check; otherwise
 keep the job on a hosted image.
+The permissions must be the job's own: the workflow's block or none does not
+do, nor do read-all and write-all. The job's shape is checked when a job of
+the workflow uses the queue or the trust-job form. Forms and expressions are
+compared exactly, spaces and case included. `contents: read` may stand beside
+`pull-requests: read`; any other permission or value fails. The step may have
+another id, which the output then names.
 It may also carry name and timeout-minutes; any other key (if, env, needs,
 container, ...), a second step, `with:` on the step, or an output other than
 the step's own fails. A workflow using either form may not have a

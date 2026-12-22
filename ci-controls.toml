@@ -231,6 +231,94 @@ stderr_or_stdout_matches = 'has a workflow-level `env:` and a queue form'
 # workflow-level env would reach the queue-trust job's shells
 
 [[control]]
+id = "queue-permission-write"
+check = "plant guard"
+run = "cargo run -q -- guard tests/fixtures/guard-queue"
+plant = "ci-controls/queue-permission-write"
+stderr_or_stdout_matches = 'has permission `contents: write`'
+# a queue-trust job that may write to the repository
+
+[[control]]
+id = "queue-permission-extra"
+check = "plant guard"
+run = "cargo run -q -- guard tests/fixtures/guard-queue"
+plant = "ci-controls/queue-permission-extra"
+stderr_or_stdout_matches = 'has permission `id-token: write`'
+# a queue-trust job that may request an identity token
+
+[[control]]
+id = "queue-permissions-missing"
+check = "plant guard"
+run = "cargo run -q -- guard tests/fixtures/guard-queue"
+plant = "ci-controls/queue-permissions-missing"
+stderr_or_stdout_matches = 'has no `permissions:` of its own'
+# a queue-trust job with no permissions block
+
+[[control]]
+id = "queue-permissions-on-workflow"
+check = "plant guard"
+run = "cargo run -q -- guard tests/fixtures/guard-queue"
+plant = "ci-controls/queue-permissions-on-workflow"
+stderr_or_stdout_matches = 'has no `permissions:` of its own'
+# permissions set for the whole workflow, not for the queue-trust job
+
+[[control]]
+id = "queue-permissions-write-all"
+check = "plant guard"
+run = "cargo run -q -- guard tests/fixtures/guard-queue"
+plant = "ci-controls/queue-permissions-write-all"
+stderr_or_stdout_matches = 'has permissions "write-all"'
+# write-all on the queue-trust job
+
+[[control]]
+id = "queue-permissions-read-all"
+check = "plant guard"
+run = "cargo run -q -- guard tests/fixtures/guard-queue"
+plant = "ci-controls/queue-permissions-read-all"
+stderr_or_stdout_matches = 'has permissions "read-all"'
+# read-all on the queue-trust job
+
+[[control]]
+id = "queue-workflow-env-case"
+check = "plant guard"
+run = "cargo run -q -- guard tests/fixtures/guard-queue"
+plant = "ci-controls/queue-workflow-env-case"
+stderr_or_stdout_matches = 'has a workflow-level `env:` and a queue form'
+# workflow-level env spelled in another case
+
+[[control]]
+id = "workflow-line-separator"
+check = "plant guard"
+run = "cargo run -q -- guard tests/fixtures/guard-queue"
+plant = "ci-controls/workflow-line-separator"
+stderr_or_stdout_matches = 'contains the character U\+2028'
+# a self-hosted job behind a Unicode line separator in a comment
+
+[[control]]
+id = "workflow-yaml-tag"
+check = "plant guard"
+run = "cargo run -q -- guard tests/fixtures/guard-queue"
+plant = "ci-controls/workflow-yaml-tag"
+stderr_or_stdout_matches = 'uses an explicit YAML tag'
+# a self-hosted job whose key has a YAML tag
+
+[[control]]
+id = "matrix-key-case"
+check = "plant guard"
+run = "cargo run -q -- guard tests/fixtures/guard-queue"
+plant = "ci-controls/matrix-key-case"
+stderr_or_stdout_matches = '\(x\): runs-on is not a hosted image'
+# a self-hosted matrix leg under a key in another case
+
+[[control]]
+id = "matrix-key-expression"
+check = "plant guard"
+run = "cargo run -q -- guard tests/fixtures/guard-queue"
+plant = "ci-controls/matrix-key-expression"
+stderr_or_stdout_matches = 'whose name is known only at run time'
+# a self-hosted matrix leg under a key spelled as an expression
+
+[[control]]
 id = "trust-form-other-job"
 check = "plant guard"
 run = "cargo run -q -- guard tests/fixtures/guard-trust-job"

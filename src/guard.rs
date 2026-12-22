@@ -435,6 +435,11 @@ struct NodeBudget {
     frames: Vec<(usize, u64)>,
     anchors: BTreeMap<usize, u64>,
     total: u64,
+    /// A node carries an explicit tag (`!!int 0x10`, `!x`) other than `!!str` on
+    /// a scalar, which every reader takes as a string.
+    tagged: bool,
+    /// An alias stands inside the node it names.
+    recursive: bool,
 }
 
 impl NodeBudget {
@@ -449,14 +454,17 @@ impl NodeBudget {
 impl EventReceiver for NodeBudget {
     fn on_event(&mut self, ev: Event) {
         match ev {
-            Event::Scalar(v, _, anchor, _) => {
+            Event::Scalar(v, _, anchor, tag) => {
+                self.tagged |=
+                    tag.is_some_and(|t| t.handle != "tag:yaml.org,2002:" || t.suffix != "str");
                 let n = 1 + v.len() as u64;
                 if anchor != 0 {
                     self.anchors.insert(anchor, n);
                 }
                 self.add(n);
             }
-            Event::SequenceStart(anchor, _) | Event::MappingStart(anchor, _) => {
+            Event::SequenceStart(anchor, tag) | Event::MappingStart(anchor, tag) => {
+                self.tagged |= tag.is_some();
                 self.frames.push((anchor, 1))
             }
             Event::SequenceEnd | Event::MappingEnd => {
@@ -468,6 +476,7 @@ impl EventReceiver for NodeBudget {
                 }
             }
             Event::Alias(id) => {
+                self.recursive |= self.frames.iter().any(|f| f.0 == id);
                 let n = self.anchors.get(&id).copied().unwrap_or(1);
                 self.add(n);
             }
@@ -476,11 +485,28 @@ impl EventReceiver for NodeBudget {
     }
 }
 
-/// The size the text expands to, or None when it does not parse.
-fn expanded_nodes(text: &str) -> Option<u64> {
+/// The size the text expands to and whether it has tags, or None when it does
+/// not parse.
+fn node_budget(text: &str) -> Option<NodeBudget> {
     let mut b = NodeBudget::default();
     Parser::new_from_str(text).load(&mut b, true).ok()?;
-    Some(b.total)
+    Some(b)
+}
+
+/// A character that ends a line or the document for one YAML reader and not
+/// for another: NEL, U+2028 and U+2029 are line breaks in YAML 1.1 only, and
+/// yaml-rust2 stops at NUL. What follows it could be read by GitHub and not
+/// here, so every control character but tab and line ends is refused, as is a
+/// byte order mark past the start.
+fn ambiguous_char(text: &str) -> Option<char> {
+    text.strip_prefix('\u{feff}')
+        .unwrap_or(text)
+        .chars()
+        .find(|c| match c {
+            '\t' | '\n' | '\r' => false,
+            '\u{2028}' | '\u{2029}' | '\u{feff}' => true,
+            c => c.is_control(),
+        })
 }
 
 /// True when a mapping anywhere in `y` has a `<<` merge key. yaml-rust2 does
@@ -492,6 +518,23 @@ fn has_merge_key(y: &Yaml) -> bool {
             .any(|(k, v)| k.as_str() == Some("<<") || has_merge_key(v)),
         Yaml::Array(a) => a.iter().any(has_merge_key),
         _ => false,
+    }
+}
+
+/// The first mapping key in `y` whose name is not what the file says: GitHub
+/// evaluates an expression in a key (`${{ 'os' }}` is `os`), and a list, a
+/// mapping or an unreadable value is no name at all.
+fn unreadable_key(y: &Yaml) -> Option<String> {
+    match y {
+        Yaml::Hash(h) => h.iter().find_map(|(k, v)| match k {
+            Yaml::String(s) if s.contains("${{") => Some(s.clone()),
+            Yaml::Hash(_) | Yaml::Array(_) | Yaml::Alias(_) | Yaml::BadValue => {
+                Some("a key that is no scalar".into())
+            }
+            _ => unreadable_key(v),
+        }),
+        Yaml::Array(a) => a.iter().find_map(unreadable_key),
+        _ => None,
     }
 }
 
@@ -519,6 +562,15 @@ fn key<'a>(h: &'a yaml_rust2::yaml::Hash, k: &str) -> Option<&'a Yaml> {
     h.get(&Yaml::String(k.to_string()))
 }
 
+/// True when `h` has a key GitHub may read as `k` although it is spelled
+/// otherwise: its expressions ignore case.
+fn has_case_variant_of(h: &yaml_rust2::yaml::Hash, k: &str) -> bool {
+    h.keys().any(|x| match x.as_str() {
+        Some(s) => s != k && (!s.is_ascii() || s.eq_ignore_ascii_case(k)),
+        None => true,
+    })
+}
+
 /// Every value matrix key `k` can take in a job's `strategy.matrix`: the axis
 /// itself and every `include` entry naming it. None when the matrix cannot be
 /// read statically (an expression, a non-scalar value, an include entry that
@@ -532,7 +584,10 @@ fn matrix_values(job: &yaml_rust2::yaml::Hash, k: &str) -> Option<Vec<Val>> {
         Some(Yaml::Hash(h)) => h,
         _ => return None,
     };
-    if !case_variants(strategy).is_empty() || !case_variants(matrix).is_empty() {
+    if !case_variants(strategy).is_empty()
+        || !case_variants(matrix).is_empty()
+        || has_case_variant_of(matrix, k)
+    {
         return None;
     }
     let mut out = Vec::new();
@@ -550,6 +605,9 @@ fn matrix_values(job: &yaml_rust2::yaml::Hash, k: &str) -> Option<Vec<Val>> {
         Some(Yaml::Array(a)) => {
             for entry in a {
                 let Yaml::Hash(e) = entry else { return None };
+                if has_case_variant_of(e, k) {
+                    return None;
+                }
                 if let Some(v) = key(e, k) {
                     out.push(val(v)?);
                 }
@@ -609,8 +667,45 @@ fn needs_job(job: &yaml_rust2::yaml::Hash, id: &str) -> bool {
     }
 }
 
+/// The `queue-trust` job's permissions: `pull-requests: read`, with or without
+/// `contents: read`, in a block of its own. Without one the job takes the
+/// workflow's block or the repository's default, neither of which is checked.
+fn check_trust_permissions(job: &yaml_rust2::yaml::Hash) -> Result<(), String> {
+    const WANT: &str =
+        "its own `permissions:` with `pull-requests: read` and at most `contents: read` besides";
+    let map = match key(job, "permissions") {
+        Some(Yaml::Hash(h)) => h,
+        Some(other) => {
+            return Err(format!(
+                "`{TRUST_JOB}` has permissions {:?}; it must have {WANT}",
+                other.as_str().unwrap_or("that are not a mapping")
+            ))
+        }
+        None => {
+            return Err(format!(
+                "`{TRUST_JOB}` has no `permissions:` of its own; it must have {WANT}"
+            ))
+        }
+    };
+    for (k, v) in map {
+        let (k, v) = (k.as_str().unwrap_or("?"), v.as_str().unwrap_or("?"));
+        if !matches!((k, v), ("pull-requests" | "contents", "read")) {
+            return Err(format!(
+                "`{TRUST_JOB}` has permission `{k}: {v}`; it must have {WANT}"
+            ));
+        }
+    }
+    if key(map, "pull-requests").is_none() {
+        return Err(format!(
+            "`{TRUST_JOB}` lacks `pull-requests: read`; it must have {WANT}"
+        ));
+    }
+    Ok(())
+}
+
 /// The `queue-trust` job a queue form reads. It must run on every event (no
-/// `if`), on a hosted image, the allowlist form or the trust-job form, with
+/// `if`), with the permissions check_trust_permissions accepts, on a hosted
+/// image, the allowlist form or the trust-job form, with
 /// exactly one step: the
 /// queue-trust action at a SHA listed in plant-guard.toml, and nothing that
 /// could change that step's environment. Its `trusted` output must be that
@@ -645,6 +740,7 @@ fn check_trust_job(jobs: Option<&yaml_rust2::yaml::Hash>, cfg: &Config) -> Resul
             }
         }
     }
+    check_trust_permissions(job)?;
     let runs_on_ok = match key(job, "runs-on") {
         Some(Yaml::String(v)) => {
             is_hosted(v)
@@ -691,6 +787,16 @@ fn check_trust_job(jobs: Option<&yaml_rust2::yaml::Hash>, cfg: &Config) -> Resul
     let Some(id) = key(step, "id").and_then(Yaml::as_str) else {
         return Err(format!("`{TRUST_JOB}`'s step has no id"));
     };
+    // The id becomes part of the expression compared below.
+    if !id.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        return Err(format!(
+            "`{TRUST_JOB}`'s step id {id:?} is not a plain name"
+        ));
+    }
     let want = format!("${{{{ steps.{id}.outputs.trusted }}}}");
     let outputs_ok = match key(job, "outputs") {
         Some(Yaml::Hash(o)) => {
@@ -724,7 +830,36 @@ pub fn check_workflow(name: &str, text: &str, cfg: &Config, exempt: bool) -> Rep
             ))],
         };
     }
-    if expanded_nodes(text).is_some_and(|n| n > MAX_EXPANDED) {
+    if let Some(c) = ambiguous_char(text) {
+        return Report {
+            seen: 0,
+            trusted: 0,
+            bad: vec![whole(format!(
+                "contains the character U+{:04X}, which YAML readers treat differently; not checked, so not passed",
+                c as u32
+            ))],
+        };
+    }
+    let budget = node_budget(text);
+    if budget.as_ref().is_some_and(|b| b.tagged) {
+        return Report {
+            seen: 0,
+            trusted: 0,
+            bad: vec![whole(
+                "uses an explicit YAML tag other than `!!str`, which can hide a key from this check; not checked, so not passed".into(),
+            )],
+        };
+    }
+    if budget.as_ref().is_some_and(|b| b.recursive) {
+        return Report {
+            seen: 0,
+            trusted: 0,
+            bad: vec![whole(
+                "has an alias inside the node it names; not checked, so not passed".into(),
+            )],
+        };
+    }
+    if budget.is_some_and(|b| b.total > MAX_EXPANDED) {
         return Report { seen: 0, trusted: 0, bad: vec![whole(format!("expands to more than {MAX_EXPANDED} bytes through aliases; not checked, so not passed"))] };
     }
     let docs = match YamlLoader::load_from_str(text) {
@@ -756,6 +891,15 @@ pub fn check_workflow(name: &str, text: &str, cfg: &Config, exempt: bool) -> Rep
             bad: vec![whole(
                 "uses a YAML merge key (<<); merged values are not checked, so not passed".into(),
             )],
+        };
+    }
+    if let Some(k) = unreadable_key(&docs[0]) {
+        return Report {
+            seen: 0,
+            trusted: 0,
+            bad: vec![whole(format!(
+                "has the key {k:?}, whose name is known only at run time; not checked, so not passed"
+            ))],
         };
     }
     let matrix_forms = cfg.matrix_forms();
@@ -791,6 +935,11 @@ pub fn check_workflow(name: &str, text: &str, cfg: &Config, exempt: bool) -> Rep
             bad.push(whole("a job id is not a string".into()));
             continue;
         };
+        if id != TRUST_JOB && id.eq_ignore_ascii_case(TRUST_JOB) {
+            bad.push(whole(format!(
+                "job id {id:?} differs from `{TRUST_JOB}` only by case"
+            )));
+        }
         let at = |what: &str, reason: String| Violation {
             file: name.to_string(),
             line: locate(text, id, what),
@@ -951,8 +1100,12 @@ pub fn check_workflow(name: &str, text: &str, cfg: &Config, exempt: bool) -> Rep
         // Workflow-level env reaches every step of the queue-trust job,
         // including the shells inside its actions (BASH_ENV is expanded,
         // command substitution included, before bash reads it). Keep env on
-        // the jobs that need it.
-        if key(doc, "env").is_some() {
+        // the jobs that need it. Any case: GitHub may read keys without
+        // regard to it (see KEYWORDS).
+        if doc
+            .keys()
+            .any(|k| k.as_str().is_some_and(|s| s.eq_ignore_ascii_case("env")))
+        {
             bad.push(whole(format!(
                 "has a workflow-level `env:` and a queue form or trust-job form; it would reach the `{TRUST_JOB}` job's steps, so set env on the jobs that need it"
             )));
@@ -1051,7 +1204,10 @@ pub fn run(dir: &Path, cfg: &Config) -> Result<GuardRun, String> {
     let mut entries: Vec<PathBuf> = fs::read_dir(&wdir)
         .map_err(|e| format!("could not read {}: {e}", wdir.display()))?
         .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| matches!(p.extension().and_then(|x| x.to_str()), Some("yml" | "yaml")))
+        .filter(|p| {
+            p.extension()
+                .is_some_and(|x| x.eq_ignore_ascii_case("yml") || x.eq_ignore_ascii_case("yaml"))
+        })
         .collect();
     entries.sort();
     let names: BTreeSet<String> = entries
@@ -1187,8 +1343,9 @@ mod tests {
         format!("on: [pull_request, push, merge_group]\njobs:\n{trust}  test:\n{needs}    runs-on: {q}\n    steps:\n      - run: true\n")
     }
     fn trust_job(extra_job: &str, extra_step: &str) -> String {
-        format!("  queue-trust:\n    runs-on: ubuntu-24.04\n{extra_job}    outputs:\n      trusted: ${{{{ steps.t.outputs.trusted }}}}\n    steps:\n      - id: t\n        uses: {TRUST_ACTION}@{TRUST_SHA}\n{extra_step}")
+        format!("  queue-trust:\n    runs-on: ubuntu-24.04\n{TRUST_PERMISSIONS}{extra_job}    outputs:\n      trusted: ${{{{ steps.t.outputs.trusted }}}}\n    steps:\n      - id: t\n        uses: {TRUST_ACTION}@{TRUST_SHA}\n{extra_step}")
     }
+    const TRUST_PERMISSIONS: &str = "    permissions:\n      pull-requests: read\n";
     const NEEDS: &str = "    needs: [queue-trust]\n";
 
     // rivet: verifies REQ-011
@@ -1250,6 +1407,218 @@ mod tests {
         );
         let self_ref = trust_job("", "").replace("runs-on: ubuntu-24.04", &format!("runs-on: ${{{{ {QUEUE_GUARD} && fromJSON('[\"self-hosted\",\"light\"]') || 'ubuntu-24.04' }}}}"));
         bad(queue_wf(&self_ref, NEEDS), "not the queue form");
+    }
+
+    // rivet: verifies REQ-011
+    // rivet: verifies REQ-040
+    #[test]
+    fn a_file_other_yaml_readers_read_differently_fails() {
+        let hidden = "x: {runs-on: [self-hosted, linux], steps: [{run: 'true'}]}";
+        let base = wf("on: [pull_request, push]", &good("light"));
+        let base = format!("{}\n", base.trim_end());
+        assert!(check("t.yml", &base).bad.is_empty());
+        assert!(check("t.yml", &format!("\u{feff}{base}")).bad.is_empty());
+        assert!(check("t.yml", &base.replace('\n', "\r\n")).bad.is_empty());
+        let bad = |w: String, want: &str| {
+            let r = check("t.yml", &w);
+            assert!(
+                r.bad.iter().any(|v| v.reason.contains(want)),
+                "{want}: {r:?}"
+            );
+        };
+        for c in [
+            '\0', '\u{b}', '\u{c}', '\u{1b}', '\u{7f}', '\u{85}', '\u{2028}', '\u{2029}',
+            '\u{feff}',
+        ] {
+            bad(
+                format!("{base}# x{c}  {hidden}\n"),
+                &format!("the character U+{:04X}", c as u32),
+            );
+        }
+        // A lone carriage return is a line end for both.
+        bad(
+            format!("{base}# x\r  {hidden}\n"),
+            "runs-on is not a hosted image",
+        );
+        for tagged in [
+            format!("  !!null {hidden}\n"),
+            format!("  !x {hidden}\n"),
+            "  y: !!map {runs-on: ubuntu-24.04}\n".into(),
+            "  y: !!str {runs-on: ubuntu-24.04}\n".into(),
+            "  y: {runs-on: !!strx ubuntu-24.04}\n".into(),
+            "  y: {runs-on: ubuntu-24.04, steps: !!seq []}\n".into(),
+            "  y: {runs-on: ubuntu-24.04, ! name: y}\n".into(),
+        ] {
+            bad(format!("{base}{tagged}"), "explicit YAML tag");
+        }
+        // `!!str` changes nothing: a key and a value under it are still judged.
+        bad(
+            format!("{base}  !!str x: {{!!str runs-on: !!str light, steps: []}}\n"),
+            "runs-on is not a hosted image",
+        );
+        // `!` inside a value is no tag.
+        let bang = "  y: {runs-on: ubuntu-24.04, if: \"!cancelled()\"}\n";
+        assert!(check("t.yml", &format!("{base}{bang}")).bad.is_empty());
+    }
+
+    // rivet: verifies REQ-011
+    // rivet: verifies REQ-040
+    #[test]
+    fn a_matrix_key_in_another_case_fails() {
+        let on = "on: [pull_request, push]";
+        let job = |matrix: &str| {
+            format!("{on}\njobs:\n  x:\n    strategy:\n      matrix: {matrix}\n    runs-on: ${{{{ matrix.os }}}}\n    steps: [{{run: 'true'}}]\n")
+        };
+        let ok = "{os: [ubuntu-24.04], include: [{os: macos-15, Rust: x}]}";
+        assert!(check("t.yml", &job(ok)).bad.is_empty());
+        for m in [
+            "{os: [ubuntu-24.04], include: [{OS: [self-hosted, linux]}]}",
+            "{os: [ubuntu-24.04], Os: [[self-hosted, linux]]}",
+            "{os: [ubuntu-24.04], include: [{o\u{17f}: [self-hosted, linux]}]}",
+        ] {
+            assert!(!check("t.yml", &job(m)).bad.is_empty(), "{m}");
+        }
+        for m in [
+            "{os: [ubuntu-24.04], include: [{\"${{ 'os' }}\": [self-hosted, linux]}]}",
+            "{os: [ubuntu-24.04], \"${{ 'include' }}\": [{os: [self-hosted, linux]}]}",
+            "{os: [ubuntu-24.04], \"${{ insert }}\": {os: [[self-hosted, linux]]}}",
+            "{os: [ubuntu-24.04], ? [a] : b}",
+        ] {
+            let r = check("t.yml", &job(m));
+            assert!(
+                r.bad.iter().any(|v| v.reason.contains("only at run time")),
+                "{m}: {r:?}"
+            );
+        }
+        let own = "on: [push]\njobs: &j\n  a:\n    runs-on: ubuntu-24.04\n  ? *j\n  : runs-on: [self-hosted, linux]\n";
+        let r = check("t.yml", own);
+        assert!(
+            r.bad
+                .iter()
+                .any(|v| v.reason.contains("alias inside the node")),
+            "{r:?}"
+        );
+    }
+
+    // rivet: verifies REQ-011
+    // rivet: verifies REQ-039
+    #[test]
+    fn the_trust_job_has_one_name_and_a_plain_step_id() {
+        let id = "t.outputs.y || 'true' || steps.t";
+        let crafted = trust_job("", "")
+            .replace("id: t\n", &format!("id: \"{id}\"\n"))
+            .replace("steps.t.outputs", &format!("steps.{id}.outputs"));
+        let second = format!(
+            "{}  Queue-Trust:\n    runs-on: ubuntu-24.04\n",
+            trust_job("", "")
+        );
+        for (job, want) in [
+            (crafted, "is not a plain name"),
+            (second, "differs from `queue-trust` only by case"),
+        ] {
+            let r = check("t.yml", &queue_wf(&job, NEEDS));
+            assert!(
+                r.bad.iter().any(|v| v.reason.contains(want)),
+                "{want}: {r:?}"
+            );
+        }
+    }
+
+    // rivet: verifies REQ-011
+    // rivet: verifies REQ-039
+    #[test]
+    fn the_trust_job_has_only_the_permissions_it_needs() {
+        // The queue form, and the trust-job form with no job reading it.
+        let form = format!("${{{{ {TRUST_JOB_GUARD} && fromJSON('[\"self-hosted\",\"light\"]') || '{DEFAULT_FALLBACK}' }}}}");
+        let both = |permissions: &str| {
+            let job = trust_job("", "").replace(TRUST_PERMISSIONS, permissions);
+            let own = job.replace("runs-on: ubuntu-24.04", &format!("runs-on: {form}"));
+            [
+                queue_wf(&job, NEEDS),
+                format!("on: [merge_group]\njobs:\n{own}"),
+            ]
+        };
+        for ok in [
+            TRUST_PERMISSIONS,
+            "    permissions:\n      contents: read\n      pull-requests: read\n",
+            "    permissions: {pull-requests: read, contents: read}\n",
+        ] {
+            for w in both(ok) {
+                let r = check("t.yml", &w);
+                assert!(r.bad.is_empty() && r.seen == 1, "{ok}: {r:?}");
+            }
+        }
+        for (permissions, want) in [
+            ("", "has no `permissions:` of its own"),
+            (
+                "    permissions: write-all\n",
+                "has permissions \"write-all\"",
+            ),
+            (
+                "    permissions: read-all\n",
+                "has permissions \"read-all\"",
+            ),
+            ("    permissions:\n", "that are not a mapping"),
+            ("    permissions: {}\n", "lacks `pull-requests: read`"),
+            (
+                "    permissions:\n      contents: read\n",
+                "lacks `pull-requests: read`",
+            ),
+            (
+                "    permissions:\n      pull-requests: write\n",
+                "has permission `pull-requests: write`",
+            ),
+            (
+                "    permissions:\n      pull-requests: read\n      contents: write\n",
+                "has permission `contents: write`",
+            ),
+            (
+                "    permissions:\n      pull-requests: read\n      id-token: write\n",
+                "has permission `id-token: write`",
+            ),
+            (
+                "    permissions:\n      pull-requests: read\n      issues: read\n",
+                "has permission `issues: read`",
+            ),
+            (
+                "    permissions:\n      pull-requests: read\n      Contents: write\n",
+                "has permission `Contents: write`",
+            ),
+            (
+                "    permissions:\n      pull-requests: ${{ 'write' }}\n",
+                "has permission `pull-requests: ${{ 'write' }}`",
+            ),
+        ] {
+            for w in both(permissions) {
+                let r = check("t.yml", &w);
+                assert!(
+                    r.bad.iter().any(|v| v.reason.contains(want)),
+                    "{want}: {r:?}"
+                );
+            }
+        }
+        // The workflow's block does not stand in for the job's own.
+        for w in both("") {
+            let r = check(
+                "t.yml",
+                &format!("permissions:\n  pull-requests: read\n{w}"),
+            );
+            assert!(
+                r.bad
+                    .iter()
+                    .any(|v| v.reason.contains("has no `permissions:` of its own")),
+                "{r:?}"
+            );
+        }
+        for w in both(TRUST_PERMISSIONS) {
+            let r = check("t.yml", &format!("Env:\n  BASH_ENV: x\n{w}"));
+            assert!(
+                r.bad
+                    .iter()
+                    .any(|v| v.reason.contains("workflow-level `env:`")),
+                "{r:?}"
+            );
+        }
     }
 
     // rivet: verifies REQ-011

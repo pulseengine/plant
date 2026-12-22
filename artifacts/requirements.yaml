@@ -363,6 +363,32 @@ artifacts:
       - type: satisfies
         target: SSC-4
 
+  - id: REQ-039
+    type: requirement
+    title: the queue-trust job has only the read permissions it needs
+    status: implemented
+    release: v0.8.2
+    description: "Wherever plant guard checks the queue-trust job's shape (REQ-036, REQ-038), it shall require a permissions block on the job itself that holds pull-requests: read and at most contents: read besides. A missing block, a block on the workflow only, read-all, write-all and any other permission or value are violations. The ban on a workflow-level env shall hold for every spelling of the key by case. Owner decision 20261212T090029-309868 allowed the form only as checked."
+    fields:
+      category: functional
+      priority: must
+    links:
+      - type: satisfies
+        target: SSC-4
+
+  - id: REQ-040
+    type: requirement
+    title: plant guard refuses a workflow file that YAML readers read differently
+    status: implemented
+    release: v0.8.2
+    description: "plant guard shall report as a violation, not read past, whatever could make GitHub see another workflow than the guard does: an explicit YAML tag other than !!str on a scalar, a control character other than tab and line ends, U+0085, U+2028, U+2029, a byte order mark past the start, an expression in a mapping key, a key that is no scalar, an alias inside the node it names, and a matrix key that differs only by case from the one runs-on reads."
+    fields:
+      category: functional
+      priority: must
+    links:
+      - type: satisfies
+        target: SSC-4
+
   - id: REQ-037
     type: requirement
     title: plant relax fails a diff that relaxes a gate unless the PR body names an owner decision id
