@@ -401,3 +401,31 @@ artifacts:
     links:
       - type: constraint-satisfies
         target: SC-7
+
+  - id: REQ-041
+    type: requirement
+    title: a planted run that was killed gives no verdict
+    status: draft
+    release: v0.8.3
+    description: "A planted run whose exit code is 128 or above shall not count as a red. A shell reports a killed command that way (137 for SIGKILL, 143 for SIGTERM), and today only a signal to the shell itself is covered. 124, the exit code of timeout(1), is decided in the same change. Open: whether an expected output that matches still makes such a run a red."
+    fields:
+      category: functional
+      priority: must
+      verification-criteria: Two planted controls whose checks end with 137 and 143 are reported as FAIL and not as PASS; both cases are red against v0.8.2.
+    links:
+      - type: derives-from
+        target: REQ-001
+
+  - id: REQ-042
+    type: requirement
+    title: plant warns about a control without an expected output
+    status: draft
+    release: v0.8.3
+    description: "For every control that sets no stderr_or_stdout_matches, plant shall print a warning that names the control, since any ordinary non-zero exit counts as its red. The warning does not change the exit code."
+    fields:
+      category: functional
+      priority: should
+      verification-criteria: A control without the key prints the warning and keeps its exit code; one with the key prints none.
+    links:
+      - type: derives-from
+        target: REQ-001

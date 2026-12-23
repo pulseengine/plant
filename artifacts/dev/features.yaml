@@ -179,6 +179,19 @@ artifacts:
       - type: satisfies
         target: REQ-007
 
+  - id: DD-006
+    type: design-decision
+    title: v0.8.3 is small, then plant is maintained only
+    status: accepted
+    fields:
+      rationale: "Owner decision plant-plan-1223, 2026-12-23. Review work for other projects comes first, so v0.8.3 moves back by some days and holds only two small changes. After it plant gets fixes and updates only. A check that compares plant-guard.toml with the base branch is not built: until then only review notices a loosened guard setting. The merge-queue job stays, and its trial goes ahead."
+      alternatives: "Drop the merge-queue job; or build the larger checks first."
+    links:
+      - type: satisfies
+        target: REQ-041
+      - type: satisfies
+        target: REQ-042
+
   - id: FEAT-008
     type: feature
     title: GitHub Action (action.yml + action/run.sh)
