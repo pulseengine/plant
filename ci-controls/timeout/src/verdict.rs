@@ -3,6 +3,8 @@
 //! Kept in one small file on purpose: plant's own ci-controls.toml plants
 //! broken copies of this file and expects the self-tests to go red.
 
+use std::collections::BTreeSet;
+
 use regex::Regex;
 
 /// How one run of a control's command ended.
@@ -60,6 +62,7 @@ pub fn judge_baseline(outcome: &Outcome, timeout: f64) -> Result<(), String> {
 /// lower case. Texts here are in lower case.
 const COULD_NOT_RUN: &[&str] = &[
     "resource temporarily unavailable",
+    " eagain", // Node: "spawn x EAGAIN"
     "cannot allocate memory",
     "too many open files",
     "no space left on device",
@@ -84,28 +87,51 @@ const COULD_NOT_RUN: &[&str] = &[
 
 /// The first output line that says a program could not run. Not counted: a text
 /// the green baseline prints too (noise), and a text the expected output is
-/// about: one of its matches begins or ends on a line with that text. A match
-/// that only runs across such a line does not count.
+/// about: one of its matches, blanks at its ends aside, begins or ends on a line
+/// with that text. A match that only runs across such a line does not count.
 fn could_not_run<'a>(regex: Option<&Regex>, output: &'a str, baseline: &str) -> Option<&'a str> {
     // ASCII case only, so that byte positions stay those of `output`.
     let (lower, baseline) = (output.to_ascii_lowercase(), baseline.to_ascii_lowercase());
-    let line_at = |at: usize| {
-        let start = output[..at].rfind('\n').map_or(0, |i| i + 1);
-        let end = output[at..].find('\n').map_or(output.len(), |i| at + i);
-        start..end
-    };
-    let expected: Vec<_> = regex
+    // A line break belongs to the line it ends.
+    let starts: Vec<usize> = std::iter::once(0)
+        .chain(output.match_indices('\n').map(|(i, _)| i + 1))
+        .collect();
+    let line_at = |at: usize| starts.partition_point(|s| *s <= at) - 1;
+    // Each line once: a long line can hold thousands of matches.
+    let expected: BTreeSet<usize> = regex
         .iter()
         .flat_map(|re| re.find_iter(output))
-        .flat_map(|m| [line_at(m.start()), line_at(m.end())])
+        .flat_map(|m| {
+            let begin = m.start() + (m.len() - m.as_str().trim_start().len());
+            let end = m.start() + m.as_str().trim_end().len();
+            if end <= m.start() {
+                [line_at(m.start()); 2]
+            } else {
+                [line_at(begin), line_at(end - 1)]
+            }
+        })
         .collect();
     COULD_NOT_RUN
         .iter()
-        .filter(|t| !baseline.contains(**t))
-        .filter(|t| !expected.iter().any(|l| lower[l.clone()].contains(**t)))
-        .filter_map(|t| lower.find(t))
+        .filter(|t| !holds(&baseline, t))
+        .filter_map(|t| {
+            let on: BTreeSet<usize> = places(&lower, t).map(line_at).collect();
+            on.is_disjoint(&expected).then(|| on.first().copied())?
+        })
         .min()
-        .map(|at| &output[line_at(at)])
+        .and_then(|n| output[starts[n]..].lines().next())
+}
+
+/// Where `text` stands in `output`; "error 137" does not stand in "error 1370".
+fn places<'a>(output: &'a str, text: &'a str) -> impl Iterator<Item = usize> + 'a {
+    let number = text.ends_with(|c: char| c.is_ascii_digit());
+    output.match_indices(text).map(|(i, _)| i).filter(move |i| {
+        !(number && output[i + text.len()..].starts_with(|c: char| c.is_ascii_digit()))
+    })
+}
+
+fn holds(output: &str, text: &str) -> bool {
+    places(output, text).next().is_some()
 }
 
 /// The planted run must be a real rejection: a non-zero exit, not a hang,
@@ -155,8 +181,8 @@ pub fn judge_planted(
     if let Some(line) = could_not_run(regex, output, baseline) {
         return Err(format!(
             "planted run {red}, but a program could not run, which is not a red \
-             (if the check is meant to print this, let stderr_or_stdout_matches \
-             match this line): {}",
+             (if the check is meant to print this, let a match of \
+             stderr_or_stdout_matches begin or end on this line): {}",
             line.trim()
         ));
     }

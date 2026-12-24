@@ -34,9 +34,10 @@ A control FAILS when:
 - the planted run exits 124, 125, 128 or any other code above 128, crashes
   included, and no regex is given;
 - the planted output has one of a fixed list of texts for a program that could
-  not run (no process, no memory, no space, killed), unless a match of the
-  regex begins or ends on a line with that text, or the green baseline prints
-  the same text; other wordings are not noticed;
+  not run (no process, no memory, no space, killed), in upper or lower case,
+  unless a match of the regex begins or ends on a line with that text (then the
+  text is excused in the whole output), or the green baseline prints the same
+  text; other wordings are not noticed;
 - the regex does not match;
 - the plant directory is missing, or has no files and no deletes (a `delete`
   file with only comments counts as empty);

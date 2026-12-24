@@ -627,6 +627,7 @@ fn a_red_because_a_program_could_not_start_is_fail() {
         "process didn't exit successfully: `x` (signal: 9, SIGKILL: kill)",
         "process didn't exit successfully: `x` (signal: 15, SIGTERM: termination signal)",
         "fork/exec /bin/x: resource temporarily unavailable",
+        "error: 'spawnSync /usr/bin/true EAGAIN'",
         "write /tmp/x: no space left on device",
         "FAIL x: signal: killed",
         "FAIL x: signal: terminated",
@@ -699,6 +700,98 @@ fn a_start_failure_that_is_expected_or_in_the_baseline_too_is_no_obstacle() {
     assert_verdict(&r.control("noise"), "PASS", "output matched");
     assert_verdict(&r.control("twice"), "PASS", "output matched");
     assert_verdict(&r.control("across"), "FAIL", "could not run");
+}
+
+// Which line a text stands on, and which lines a match excuses.
+// rivet: verifies REQ-043
+#[test]
+fn a_match_excuses_the_lines_it_begins_and_ends_on_only() {
+    let f = Fixture::new("excuse-lines");
+    // id, planted output, expected output, the line reported (None: a PASS)
+    let cases = [
+        // The match ends with the line break, not on the next line.
+        (
+            "break",
+            "FAILED\\nk: Error 137",
+            "FAILED\\s+",
+            Some("k: Error 137"),
+        ),
+        (
+            "lead",
+            "k: Error 137\\nFAILED",
+            "\\s+FAILED",
+            Some("k: Error 137"),
+        ),
+        // Only one end of the match is on the line.
+        ("begin", "Killed: 9 x\\nFAILED", "(?s)9 x.*FAILED", None),
+        ("end", "FAILED\\nKilled: 9 x", "(?s)FAILED.*Killed", None),
+        // A longer number is another number.
+        ("killed", "FAILED mutants killed: 95", "FAILED\\b", None),
+        (
+            "mutants",
+            "killed: 95, survived: 5\\nFAILED",
+            "FAILED",
+            None,
+        ),
+        ("errno", "ERROR 1370 denied\\nFAILED", "FAILED", None),
+        // U+0130 is longer in lower case.
+        (
+            "unicode",
+            "\u{130}\u{130}\\nFAILED\\nx: Killed: 9 \u{130}",
+            "FAILED",
+            Some("x: Killed: 9 \u{130}"),
+        ),
+        // Two texts: the first line is reported, whatever the list's order.
+        (
+            "first",
+            "k: Error 143\\nk: No space left on device\\nFAILED",
+            "FAILED",
+            Some("k: Error 143"),
+        ),
+    ];
+    let mut m = String::new();
+    for (id, out, re, _) in cases {
+        let run = format!("if grep -q bad data.txt; then printf '{out}\\n'; exit 1; fi");
+        let extra = format!("stderr_or_stdout_matches = '{re}'");
+        m += &ctl(id, &run, "plants/bad", &extra);
+    }
+    f.manifest("m.toml", &m);
+    let r = f.run_json("m.toml");
+    for (id, _, _, line) in cases {
+        let c = r.control(id);
+        match line {
+            None => assert_verdict(&c, "PASS", "output matched"),
+            Some(l) => {
+                assert_verdict(&c, "FAIL", "could not run");
+                let reason = c["reason"].as_str().unwrap();
+                assert!(reason.ends_with(&format!(": {l}")), "{id}: {reason}");
+            }
+        }
+    }
+}
+
+// Thousands of matches on one long line took minutes, after the check had ended
+// and outside its timeout.
+// rivet: verifies REQ-043
+#[test]
+fn a_long_line_full_of_matches_is_judged_quickly() {
+    let f = Fixture::new("long-line");
+    let run = "if grep -q bad data.txt; then awk 'BEGIN { for (i = 0; i < 8000; i++) \
+               printf \"{rule:R7,status:FAILED,file:src/data.txt,line:%d,text:broken},\", i }'; \
+               exit 1; fi";
+    f.manifest(
+        "m.toml",
+        &ctl(
+            "long",
+            run,
+            "plants/bad",
+            "stderr_or_stdout_matches = 'FAILED'",
+        ),
+    );
+    let start = std::time::Instant::now();
+    let r = f.run_json("m.toml");
+    assert_verdict(&r.control("long"), "PASS", "output matched");
+    assert!(start.elapsed().as_secs() < 30, "took {:?}", start.elapsed());
 }
 
 // rivet: verifies REQ-042
