@@ -22,6 +22,8 @@ mkdir -p "$rel" "$w/fake" || cant "no work directory"
 for f in SHA256SUMS.txt SHA256SUMS.txt.cosign.bundle; do
   curl -fsSL --retry 3 -o "$rel/$f" "https://github.com/pulseengine/plant/releases/download/$tag/$f" ||
     cant "cannot download $f for $tag"
+  # curl 8.14.1 on macOS exits 0 after a failed download with --retry.
+  [ -s "$rel/$f" ] || cant "the download of $f for $tag is empty or missing"
 done
 printf '#!/bin/sh\n: > "%s/ran"\necho "plant %s"\n' "$w" "$version" > "$w/fake/plant"
 chmod +x "$w/fake/plant"
