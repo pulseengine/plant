@@ -445,6 +445,22 @@ artifacts:
       - type: satisfies
         target: REQ-040
 
+  - id: FEAT-025
+    type: feature
+    title: Planted runs that did not judge are no red
+    status: implemented
+    release: v0.8.3
+    description: "judge_planted and could_not_run in src/verdict.rs, Report.vague in src/control.rs; planted controls killed-as-red, rare-exit-as-red, not-started-as-red, vague-control-silent."
+    fields:
+      phase: phase-2
+    links:
+      - type: satisfies
+        target: REQ-041
+      - type: satisfies
+        target: REQ-042
+      - type: satisfies
+        target: REQ-043
+
   - id: FEAT-021
     type: feature
     title: "plant relax: gate-relaxation check over a PR diff"

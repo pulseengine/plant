@@ -30,6 +30,8 @@ pub struct Report {
     pub tracked_changes: bool,
     /// Plant files named like a manifest or lockfile (`<plant>/<file>`).
     pub bot_visible: Vec<String>,
+    /// Controls that set no expected output: any ordinary non-zero exit is their red.
+    pub vague: Vec<String>,
 }
 
 impl Report {
@@ -66,6 +68,7 @@ pub fn run_manifest(path: &Path, only: &[String]) -> Result<Report, String> {
             results: Vec::new(),
             tracked_changes: false,
             bot_visible: Vec::new(),
+            vague: Vec::new(),
         });
     }
     let manifest_abs =
@@ -94,10 +97,16 @@ pub fn run_manifest(path: &Path, only: &[String]) -> Result<Report, String> {
             return Err("interrupted by a signal; nothing is reported".into());
         }
     }
+    let vague = controls
+        .iter()
+        .filter(|c| c.regex.is_none())
+        .map(|c| c.id.clone())
+        .collect();
     Ok(Report {
         results,
         tracked_changes,
         bot_visible,
+        vague,
     })
 }
 
@@ -163,6 +172,7 @@ fn attempt(
         }
     };
 
+    let mut green = String::new();
     if c.baseline {
         fresh()?;
         let (outcome, out) = runner::run(&c.run, scratch_dir, &c.env, c.timeout, log);
@@ -174,6 +184,7 @@ fn attempt(
             res.output_tail = tail(&out);
             return Err(reason);
         }
+        green = out;
     }
     // A fresh copy for the plant: the baseline may have written caches or reports.
     fresh()?;
@@ -185,6 +196,6 @@ fn attempt(
         _ => None,
     };
     res.output_tail = tail(&out);
-    res.reason = verdict::judge_planted(&outcome, c.timeout, c.regex.as_ref(), &out)?;
+    res.reason = verdict::judge_planted(&outcome, c.timeout, c.regex.as_ref(), &out, &green)?;
     Ok(())
 }

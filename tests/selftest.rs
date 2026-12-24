@@ -526,6 +526,166 @@ fn signal_killed_planted_run_is_fail() {
     assert_verdict(&r.control("good"), "PASS", "exited 1");
 }
 
+/// `sh -c` gets a check that says why it is red, then ends with `code`.
+fn ends_with(code: u32) -> String {
+    format!("if grep -q bad data.txt; then echo 'rule R7 violated'; exit {code}; fi")
+}
+
+const R7: &str = "stderr_or_stdout_matches = \"rule R7\"";
+
+// A shell reports a killed command as 128 + signal, so the kill never reaches
+// plant as a signal. An expected output printed before the kill changes nothing.
+// rivet: verifies REQ-041
+#[test]
+fn a_check_killed_inside_its_shell_is_fail() {
+    let f = Fixture::new("killed-inside");
+    let mut m = String::new();
+    for sig in ["KILL", "TERM"] {
+        let run = format!(
+            "if grep -q bad data.txt; then echo 'rule R7 violated'; sh -c 'kill -{sig} $$'; exit $?; fi"
+        );
+        m += &ctl(&format!("{sig}-plain"), &run, "plants/bad", "");
+        m += &ctl(&format!("{sig}-match"), &run, "plants/bad", R7);
+    }
+    f.manifest("m.toml", &m);
+    let r = f.run_json("m.toml");
+    for (sig, code) in [("KILL", 137), ("TERM", 143)] {
+        for kind in ["plain", "match"] {
+            let c = r.control(&format!("{sig}-{kind}"));
+            assert_verdict(&c, "FAIL", &format!("killed by signal {}", code - 128));
+            assert_eq!(c["planted_exit"], code);
+        }
+    }
+    assert_eq!(r.code, 1);
+}
+
+// 124 (timeout(1)), 125 (timeout or docker itself failed), 128 (git: fatal) and
+// 255 (ssh) mostly mean the check did not judge. Only the expected output shows
+// that it did.
+// rivet: verifies REQ-041
+#[test]
+fn an_exit_code_that_rarely_judges_needs_the_expected_output() {
+    let f = Fixture::new("rarely-judges");
+    let codes = [124, 125, 128, 193, 255];
+    let mut m = String::new();
+    for c in codes {
+        m += &ctl(&format!("{c}-plain"), &ends_with(c), "plants/bad", "");
+        m += &ctl(&format!("{c}-match"), &ends_with(c), "plants/bad", R7);
+    }
+    for c in [2, 101, 123] {
+        m += &ctl(&format!("{c}-plain"), &ends_with(c), "plants/bad", "");
+    }
+    f.manifest("m.toml", &m);
+    let r = f.run_json("m.toml");
+    for c in codes {
+        assert_verdict(
+            &r.control(&format!("{c}-plain")),
+            "FAIL",
+            "stderr_or_stdout_matches",
+        );
+        assert_verdict(&r.control(&format!("{c}-match")), "PASS", "output matched");
+    }
+    for c in [2, 101, 123] {
+        assert_verdict(
+            &r.control(&format!("{c}-plain")),
+            "PASS",
+            &format!("exited {c}"),
+        );
+    }
+}
+
+// The four ways of 24 December 2026: the test's name and FAILED stand in the
+// output, but the program under test never ran.
+// rivet: verifies REQ-043
+#[test]
+fn a_red_because_a_program_could_not_start_is_fail() {
+    let f = Fixture::new("not-started");
+    let texts = [
+        "fork: Resource temporarily unavailable",
+        "Cannot allocate memory (os error 12)",
+        "Too many open files (os error 24)",
+        "No space left on device (os error 28)",
+        "Text file busy (os error 26)",
+        "could not execute process `rustc` (never executed)",
+        "x: Exec format error",
+        "Bad CPU type in executable (os error 86)",
+        "x: error while loading shared libraries: libz.so.1",
+        "dyld[7]: Library not loaded: libz.dylib",
+        "process didn't exit successfully: `x` (signal: 9, SIGKILL: kill)",
+    ];
+    let mut m = String::new();
+    for (i, t) in texts.iter().enumerate() {
+        let run = format!(
+            "if grep -q bad data.txt; then echo 'test r7 ... FAILED'; cat <<'EOF'\n{t}\nEOF\nexit 101; fi"
+        );
+        m += &ctl(&format!("{i}-plain"), &run, "plants/bad", "");
+        let failed = "stderr_or_stdout_matches = 'test r7 \\.\\.\\. FAILED'";
+        m += &ctl(&format!("{i}-match"), &run, "plants/bad", failed);
+    }
+    f.manifest("m.toml", &m);
+    let r = f.run_json("m.toml");
+    for (i, t) in texts.iter().enumerate() {
+        for kind in ["plain", "match"] {
+            let c = r.control(&format!("{i}-{kind}"));
+            assert_verdict(&c, "FAIL", "could not run");
+            assert_verdict(&c, "FAIL", t);
+        }
+    }
+}
+
+// The other direction: the text is what the check looks for, or it is noise that
+// the green baseline prints too.
+// rivet: verifies REQ-043
+#[test]
+fn a_start_failure_that_is_expected_or_in_the_baseline_too_is_no_obstacle() {
+    let f = Fixture::new("start-noise");
+    let text = "log: Too many open files";
+    let expected = format!("if grep -q bad data.txt; then echo '{text}'; exit 1; fi");
+    let noise = format!("echo '{text}'; sh check.sh data");
+    f.manifest(
+        "m.toml",
+        &(ctl(
+            "expected",
+            &expected,
+            "plants/bad",
+            "stderr_or_stdout_matches = \"Too many open\"",
+        ) + &ctl("noise", &noise, "plants/bad", R7)),
+    );
+    let r = f.run_json("m.toml");
+    assert_verdict(&r.control("expected"), "PASS", "output matched");
+    assert_verdict(&r.control("noise"), "PASS", "output matched");
+}
+
+// rivet: verifies REQ-042
+#[test]
+fn a_control_without_an_expected_output_warns_and_keeps_its_exit_code() {
+    let f = Fixture::new("no-regex");
+    f.manifest(
+        "m.toml",
+        &(ctl("vague", DATA, "plants/bad", "") + &ctl("exact", DATA, "plants/bad", R7)),
+    );
+    let r = f.run(&["m.toml"]);
+    assert_eq!(r.code, 0, "{}", r.stdout);
+    let warnings: Vec<&str> = r
+        .stderr
+        .lines()
+        .filter(|l| l.contains("stderr_or_stdout_matches"))
+        .collect();
+    assert_eq!(
+        warnings.len(),
+        1,
+        "no warning names the vague control: {}",
+        r.stderr
+    );
+    assert!(warnings[0].contains("warning") && warnings[0].contains("vague"));
+    let r = f.run(&["m.toml", "--only", "exact"]);
+    assert!(
+        !r.stderr.contains("stderr_or_stdout_matches"),
+        "{}",
+        r.stderr
+    );
+}
+
 // rivet: verifies REQ-001
 #[test]
 fn baseline_timeout_is_fail() {
@@ -872,7 +1032,7 @@ fn a_planted_suffix_file_is_planted_under_its_real_name() {
     f.manifest("m.toml", &ctl("sfx", DATA, "plants/sfx", ""));
     let r = f.run_json("m.toml");
     assert_verdict(&r.control("sfx"), "PASS", "exited 1");
-    assert!(!r.stderr.contains("warning"), "{}", r.stderr);
+    assert!(!r.stderr.contains("is named like"), "{}", r.stderr);
 }
 
 // rivet: verifies REQ-033

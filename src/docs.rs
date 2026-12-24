@@ -63,6 +63,14 @@ planted run exits non-zero for a real reason. It FAILS when:
   - the baseline is red;
   - either run times out (a hang is not a red);
   - the command cannot start (exit 126/127 is not a red);
+  - its command was killed (exit 129 to 192, which is 128 + the signal);
+  - it exits 124, 125, 128 or 193 to 255 and the control sets no
+    stderr_or_stdout_matches: timeout, git and ssh end that way without judging;
+  - a program below the check could not run: the planted output has a line such
+    as \"Resource temporarily unavailable\", \"No space left on device\",
+    \"(never executed)\" or \"signal: 9, SIGKILL\". A line that
+    stderr_or_stdout_matches itself matches is no obstacle, nor is a text the
+    green baseline prints too;
   - stderr_or_stdout_matches is given and the planted output does not match;
   - the plant directory is missing, or has no files and no deletes;
   - a plant or delete path escapes the root, goes through a symlink, or a
@@ -70,6 +78,10 @@ planted run exits non-zero for a real reason. It FAILS when:
 A planted run killed by a signal is not a red either: an OOM or runner kill
 says nothing about the input. A baseline killed by a signal is red.
 baseline = false is reported as skipped, never as checked.
+A control without stderr_or_stdout_matches gets a warning on stderr: any
+ordinary non-zero exit counts as its red. plant cannot see everything that way:
+a check that ran an old build, or no test at all, is caught only when the
+expected output names the reason, not just the test's name.
 ";
 
 const MECHANICS: &str = "\
@@ -168,6 +180,9 @@ even when no job reads its verdict. Such a run may be for a merge commit that
 carries a fork's code; the job runs none of it (no checkout, one SHA-pinned
 action). That holds only where plant guard is a required check; otherwise
 keep the job on a hosted image.
+Make `queue-trust` itself a required check, and look at that setting by hand
+before using either form: when the job fails, GitHub skips the jobs that need
+it, and a skipped required check counts as passed. plant does not check it.
 The permissions must be the job's own: the workflow's block or none does not
 do, nor do read-all and write-all. The job's shape is checked when a job of
 the workflow uses the queue or the trust-job form. Forms and expressions are

@@ -51,15 +51,49 @@ pub fn judge_baseline(outcome: &Outcome, timeout: f64) -> Result<(), String> {
     }
 }
 
+/// What programs print when a program could not start, was killed below the
+/// shell, or the machine ran out of something. The check then went red without
+/// judging the input, and a test runner still prints the test's name and FAILED.
+const COULD_NOT_RUN: &[&str] = &[
+    "Resource temporarily unavailable",
+    "Cannot allocate memory",
+    "Too many open files",
+    "No space left on device",
+    "Text file busy",
+    "(never executed)",
+    "Exec format error",
+    "Bad CPU type in executable",
+    "error while loading shared libraries",
+    "Library not loaded",
+    "signal: 9, SIGKILL",
+    "signal: 15, SIGTERM",
+];
+
+/// The first output line that says a program could not run. Not counted: a text
+/// the green baseline prints too (noise), and a line the expected output matches.
+fn could_not_run<'a>(regex: Option<&Regex>, output: &'a str, baseline: &str) -> Option<&'a str> {
+    let new: Vec<&str> = COULD_NOT_RUN
+        .iter()
+        .filter(|t| !baseline.contains(**t))
+        .copied()
+        .collect();
+    output
+        .lines()
+        .find(|l| new.iter().any(|t| l.contains(t)) && !regex.is_some_and(|re| re.is_match(l)))
+}
+
 /// The planted run must be a real rejection: a non-zero exit, not a hang,
 /// not a kill by a signal (an OOM or runner kill is not the check judging the
-/// input), not a command that could not start, and matching the regex when
-/// one is given.
+/// input), also when a shell reports it as 128 + signal, not a command or a
+/// program below it that could not start, and matching the regex when one is
+/// given. Exit codes that rarely are a judgement count only with the regex.
+/// `baseline` is the output of the green baseline run, empty when it was skipped.
 pub fn judge_planted(
     outcome: &Outcome,
     timeout: f64,
     regex: Option<&Regex>,
     output: &str,
+    baseline: &str,
 ) -> Result<String, String> {
     let red = match outcome {
         Outcome::TimedOut => {
@@ -85,8 +119,27 @@ pub fn judge_planted(
                 "planted run was killed by signal {s}, which is not a red"
             ))
         }
+        Outcome::Exited(c @ 129..=192) => {
+            return Err(format!(
+                "planted run exited {c}: its command was killed by signal {}, which is not a red",
+                c - 128
+            ))
+        }
         Outcome::Exited(c) => format!("exited {c}"),
     };
+    if let Some(line) = could_not_run(regex, output, baseline) {
+        return Err(format!(
+            "planted run {red}, but a program could not run, which is not a red: {}",
+            line.trim()
+        ));
+    }
+    if let (Outcome::Exited(c @ (124 | 125 | 128 | 193..)), None) = (outcome, regex) {
+        return Err(format!(
+            "planted run exited {c}, which mostly means that the check did not judge \
+             (timeout, git and ssh use such codes); it counts only when \
+             stderr_or_stdout_matches says what the check prints"
+        ));
+    }
     match regex {
         Some(re) if !re.is_match(output) => Err(format!(
             "planted run {red} but the output does not match /{re}/, \

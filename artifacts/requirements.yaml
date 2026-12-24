@@ -405,9 +405,9 @@ artifacts:
   - id: REQ-041
     type: requirement
     title: a planted run that was killed gives no verdict
-    status: draft
+    status: implemented
     release: v0.8.3
-    description: "A planted run whose exit code is 128 or above shall not count as a red. A shell reports a killed command that way (137 for SIGKILL, 143 for SIGTERM), and today only a signal to the shell itself is covered. 124, the exit code of timeout(1), is decided in the same change. Open: whether an expected output that matches still makes such a run a red."
+    description: "A planted run whose exit code is 128 or above shall not count as a red. A shell reports a killed command that way (137 for SIGKILL, 143 for SIGTERM), and up to v0.8.2 only a signal to the shell itself was covered. Exit 129 to 192 is 128 plus a signal and never a red, whatever the output says, as for a signal that reaches plant itself. 124, 125, 128 and 193 to 255 (timeout, git, ssh) carry no signal: they count only when the control's expected output matches."
     fields:
       category: functional
       priority: must
@@ -419,13 +419,27 @@ artifacts:
   - id: REQ-042
     type: requirement
     title: plant warns about a control without an expected output
-    status: draft
+    status: implemented
     release: v0.8.3
     description: "For every control that sets no stderr_or_stdout_matches, plant shall print a warning that names the control, since any ordinary non-zero exit counts as its red. The warning does not change the exit code."
     fields:
       category: functional
       priority: should
       verification-criteria: A control without the key prints the warning and keeps its exit code; one with the key prints none.
+    links:
+      - type: derives-from
+        target: REQ-001
+
+  - id: REQ-043
+    type: requirement
+    title: a planted run in which a program could not run gives no verdict
+    status: implemented
+    release: v0.8.3
+    description: "When the planted output says that a program could not start, was killed below the shell, or found no memory, files or disk space, the control shall fail and show that line, even when the exit code and the expected output fit: a test runner prints the test's name and FAILED for such a run too. Not counted: a text that the green baseline prints as well, and a line that the expected output itself matches. The texts are a fixed list, so a program that fails in other words is not noticed; an old build or a test that never ran is caught only by an expected output that names the reason. Added on 2026-12-24 at the coordinator's request; plant-plan-1223 doesn't name it."
+    fields:
+      category: functional
+      priority: must
+      verification-criteria: One planted run per text, with and without an expected output that names only the test, is reported as FAIL; all are PASS in v0.8.2. The same text in the baseline, or matched by the expected output, does not turn a PASS into a FAIL.
     links:
       - type: derives-from
         target: REQ-001

@@ -242,6 +242,12 @@ fn run_controls(cli: &Cli) -> ExitCode {
                      {f}.planted"
                 );
             }
+            for id in &report.vague {
+                eprintln!(
+                    "plant: warning: control {id:?} sets no stderr_or_stdout_matches, so any \
+                     ordinary non-zero exit counts as its red: say what the check prints"
+                );
+            }
             match cli.format {
                 Format::Text => println!("{}", report::text(&report)),
                 Format::Json => println!("{}", report::json(&report)),

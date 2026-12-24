@@ -15,6 +15,34 @@ plant = "ci-controls/fail-open"
 stderr_or_stdout_matches = 'test fail_open_is_fail \.\.\. FAILED'
 
 [[control]]
+id = "killed-as-red"
+check = "Test"
+run = "cargo test --test selftest a_check_killed_inside_its_shell_is_fail"
+plant = "ci-controls/killed-as-red"
+stderr_or_stdout_matches = '"id":"KILL-plain".*"reason":"planted run exited 137".*"status":"PASS"'
+
+[[control]]
+id = "rare-exit-as-red"
+check = "Test"
+run = "cargo test --test selftest an_exit_code_that_rarely_judges_needs_the_expected_output"
+plant = "ci-controls/rare-exit-as-red"
+stderr_or_stdout_matches = '"id":"124-plain".*"reason":"planted run exited 124".*"status":"PASS"'
+
+[[control]]
+id = "not-started-as-red"
+check = "Test"
+run = "cargo test --test selftest a_red_because_a_program_could_not_start_is_fail"
+plant = "ci-controls/not-started-as-red"
+stderr_or_stdout_matches = '"id":"0-plain".*"reason":"planted run exited 101".*"status":"PASS"'
+
+[[control]]
+id = "vague-control-silent"
+check = "Test"
+run = "cargo test --test selftest a_control_without_an_expected_output_warns_and_keeps_its_exit_code"
+plant = "ci-controls/vague-control-silent"
+stderr_or_stdout_matches = 'no warning names the vague control'
+
+[[control]]
 id = "red-baseline"
 check = "Test"
 run = "cargo test --test selftest baseline_red_is_fail"
