@@ -63,14 +63,15 @@ planted run exits non-zero for a real reason. It FAILS when:
   - the baseline is red;
   - either run times out (a hang is not a red);
   - the command cannot start (exit 126/127 is not a red);
-  - its command was killed (exit 129 to 192, which is 128 + the signal);
-  - it exits 124, 125, 128 or 193 to 255 and the control sets no
-    stderr_or_stdout_matches: timeout, git and ssh end that way without judging;
-  - a program below the check could not run: the planted output has a line such
-    as \"Resource temporarily unavailable\", \"No space left on device\",
-    \"(never executed)\" or \"signal: 9, SIGKILL\". A line that
-    stderr_or_stdout_matches itself matches is no obstacle, nor is a text the
-    green baseline prints too;
+  - its command was killed from outside: exit 129, 130, 137, 142, 143 or 152,
+    which is 128 + the signal;
+  - it exits 124, 125, 128 or any other code above 128 and the control sets no
+    stderr_or_stdout_matches: timeout, git, ssh and crashes end that way;
+  - the planted output has one of a fixed list of texts for a program that
+    could not run, such as \"Resource temporarily unavailable\", \"No space left
+    on device\", \"(never executed)\" or \"signal: 9, SIGKILL\". A text on a line
+    where a match of stderr_or_stdout_matches begins or ends is no obstacle, nor
+    is a text that the green baseline prints too;
   - stderr_or_stdout_matches is given and the planted output does not match;
   - the plant directory is missing, or has no files and no deletes;
   - a plant or delete path escapes the root, goes through a symlink, or a
@@ -80,7 +81,8 @@ says nothing about the input. A baseline killed by a signal is red.
 baseline = false is reported as skipped, never as checked.
 A control without stderr_or_stdout_matches gets a warning on stderr: any
 ordinary non-zero exit counts as its red. plant cannot see everything that way:
-a check that ran an old build, or no test at all, is caught only when the
+a check that ran an old build, or no test at all, or that failed to start a
+program and says so in words that are not on the list, is caught only when the
 expected output names the reason, not just the test's name.
 ";
 

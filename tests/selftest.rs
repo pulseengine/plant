@@ -550,23 +550,35 @@ fn a_check_killed_inside_its_shell_is_fail() {
     f.manifest("m.toml", &m);
     let r = f.run_json("m.toml");
     for (sig, code) in [("KILL", 137), ("TERM", 143)] {
-        for kind in ["plain", "match"] {
+        // "match" first: that is the one a missing rule turns into a PASS.
+        for kind in ["match", "plain"] {
             let c = r.control(&format!("{sig}-{kind}"));
             assert_verdict(&c, "FAIL", &format!("killed by signal {}", code - 128));
             assert_eq!(c["planted_exit"], code);
         }
     }
     assert_eq!(r.code, 1);
+    // The other codes for a kill from outside: HUP, INT, ALRM, XCPU.
+    let codes = [129, 130, 142, 152];
+    let m: String = codes
+        .iter()
+        .map(|c| ctl(&format!("{c}"), &ends_with(*c), "plants/bad", R7))
+        .collect();
+    f.manifest("m.toml", &m);
+    let r = f.run_json("m.toml");
+    for c in codes {
+        assert_verdict(&r.control(&format!("{c}")), "FAIL", "killed by signal");
+    }
 }
 
-// 124 (timeout(1)), 125 (timeout or docker itself failed), 128 (git: fatal) and
-// 255 (ssh) mostly mean the check did not judge. Only the expected output shows
-// that it did.
+// 124 (timeout(1)), 125 (timeout or docker itself failed), 128 (git: fatal), a
+// crash (134 abort, 139 segfault) and 255 (ssh) mostly mean the check did not
+// judge. Only the expected output shows that it did, as a C assert's does.
 // rivet: verifies REQ-041
 #[test]
 fn an_exit_code_that_rarely_judges_needs_the_expected_output() {
     let f = Fixture::new("rarely-judges");
-    let codes = [124, 125, 128, 193, 255];
+    let codes = [124, 125, 128, 131, 134, 139, 193, 255];
     let mut m = String::new();
     for c in codes {
         m += &ctl(&format!("{c}-plain"), &ends_with(c), "plants/bad", "");
@@ -612,6 +624,17 @@ fn a_red_because_a_program_could_not_start_is_fail() {
         "x: error while loading shared libraries: libz.so.1",
         "dyld[7]: Library not loaded: libz.dylib",
         "process didn't exit successfully: `x` (signal: 9, SIGKILL: kill)",
+        "process didn't exit successfully: `x` (signal: 15, SIGTERM: termination signal)",
+        "fork/exec /bin/x: resource temporarily unavailable",
+        "write /tmp/x: no space left on device",
+        "FAIL x: signal: killed",
+        "FAIL x: signal: terminated",
+        "Command 'x' died with <Signals.SIGKILL: 9>.",
+        "Command 'x' died with <Signals.SIGTERM: 15>.",
+        "make: *** [k] Error 137",
+        "make: *** [k] Error 143",
+        "sh: line 1: 77 Killed: 9  x",
+        "sh: line 1: 77 Terminated: 15  x",
     ];
     let mut m = String::new();
     for (i, t) in texts.iter().enumerate() {
@@ -642,6 +665,13 @@ fn a_start_failure_that_is_expected_or_in_the_baseline_too_is_no_obstacle() {
     let text = "log: Too many open files";
     let expected = format!("if grep -q bad data.txt; then echo '{text}'; exit 1; fi");
     let noise = format!("echo '{text}'; sh check.sh data");
+    // A traceback names the text twice; the expected output matches one line.
+    let twice =
+        "if grep -q bad data.txt; then echo '  raise OSError(\"No space left on device\")'; \
+                 echo 'OSError: No space left on device'; exit 1; fi";
+    // The text stands between the two ends of a match that spans lines: no excuse.
+    let across = "if grep -q bad data.txt; then echo 'test r7'; echo 'Too many open files'; \
+                  echo 'FAILED'; exit 1; fi";
     f.manifest(
         "m.toml",
         &(ctl(
@@ -649,11 +679,25 @@ fn a_start_failure_that_is_expected_or_in_the_baseline_too_is_no_obstacle() {
             &expected,
             "plants/bad",
             "stderr_or_stdout_matches = \"Too many open\"",
-        ) + &ctl("noise", &noise, "plants/bad", R7)),
+        ) + &ctl("noise", &noise, "plants/bad", R7)
+            + &ctl(
+                "twice",
+                twice,
+                "plants/bad",
+                "stderr_or_stdout_matches = '(?m)^OSError: No space'",
+            )
+            + &ctl(
+                "across",
+                across,
+                "plants/bad",
+                "stderr_or_stdout_matches = '(?s)test r7.*FAILED'",
+            )),
     );
     let r = f.run_json("m.toml");
     assert_verdict(&r.control("expected"), "PASS", "output matched");
     assert_verdict(&r.control("noise"), "PASS", "output matched");
+    assert_verdict(&r.control("twice"), "PASS", "output matched");
+    assert_verdict(&r.control("across"), "FAIL", "could not run");
 }
 
 // rivet: verifies REQ-042

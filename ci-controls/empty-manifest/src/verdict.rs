@@ -56,39 +56,64 @@ pub fn judge_baseline(outcome: &Outcome, timeout: f64) -> Result<(), String> {
 /// What programs print when a program could not start, was killed below the
 /// shell, or the machine ran out of something. The check then went red without
 /// judging the input, and a test runner still prints the test's name and FAILED.
+/// Compared without regard to case: Go and Node print the system's texts in
+/// lower case. Texts here are in lower case.
 const COULD_NOT_RUN: &[&str] = &[
-    "Resource temporarily unavailable",
-    "Cannot allocate memory",
-    "Too many open files",
-    "No space left on device",
-    "Text file busy",
+    "resource temporarily unavailable",
+    "cannot allocate memory",
+    "too many open files",
+    "no space left on device",
+    "text file busy",
     "(never executed)",
-    "Exec format error",
-    "Bad CPU type in executable",
+    "exec format error",
+    "bad cpu type in executable",
     "error while loading shared libraries",
-    "Library not loaded",
-    "signal: 9, SIGKILL",
-    "signal: 15, SIGTERM",
+    "library not loaded",
+    // cargo, Go, Python's subprocess, make and the shells, each for KILL and TERM.
+    "signal: 9, sigkill",
+    "signal: 15, sigterm",
+    "signal: killed",
+    "signal: terminated",
+    "signals.sigkill",
+    "signals.sigterm",
+    "error 137",
+    "error 143",
+    "killed: 9",
+    "terminated: 15",
 ];
 
 /// The first output line that says a program could not run. Not counted: a text
-/// the green baseline prints too (noise), and a line the expected output matches.
+/// the green baseline prints too (noise), and a text the expected output is
+/// about: one of its matches begins or ends on a line with that text. A match
+/// that only runs across such a line does not count.
 fn could_not_run<'a>(regex: Option<&Regex>, output: &'a str, baseline: &str) -> Option<&'a str> {
-    let new: Vec<&str> = COULD_NOT_RUN
+    // ASCII case only, so that byte positions stay those of `output`.
+    let (lower, baseline) = (output.to_ascii_lowercase(), baseline.to_ascii_lowercase());
+    let line_at = |at: usize| {
+        let start = output[..at].rfind('\n').map_or(0, |i| i + 1);
+        let end = output[at..].find('\n').map_or(output.len(), |i| at + i);
+        start..end
+    };
+    let expected: Vec<_> = regex
+        .iter()
+        .flat_map(|re| re.find_iter(output))
+        .flat_map(|m| [line_at(m.start()), line_at(m.end())])
+        .collect();
+    COULD_NOT_RUN
         .iter()
         .filter(|t| !baseline.contains(**t))
-        .copied()
-        .collect();
-    output
-        .lines()
-        .find(|l| new.iter().any(|t| l.contains(t)) && !regex.is_some_and(|re| re.is_match(l)))
+        .filter(|t| !expected.iter().any(|l| lower[l.clone()].contains(**t)))
+        .filter_map(|t| lower.find(t))
+        .min()
+        .map(|at| &output[line_at(at)])
 }
 
 /// The planted run must be a real rejection: a non-zero exit, not a hang,
 /// not a kill by a signal (an OOM or runner kill is not the check judging the
 /// input), also when a shell reports it as 128 + signal, not a command or a
 /// program below it that could not start, and matching the regex when one is
-/// given. Exit codes that rarely are a judgement count only with the regex.
+/// given. Exit codes that rarely are a judgement, a crash (134 abort, 139
+/// segfault) among them, count only with the regex.
 /// `baseline` is the output of the green baseline run, empty when it was skipped.
 pub fn judge_planted(
     outcome: &Outcome,
@@ -121,9 +146,11 @@ pub fn judge_planted(
                 "planted run was killed by signal {s}, which is not a red"
             ))
         }
-        Outcome::Exited(c @ 129..=192) => {
+        // 128 + HUP, INT, KILL, ALRM, TERM, XCPU: signals that come from outside.
+        Outcome::Exited(c @ (129 | 130 | 137 | 142 | 143 | 152)) => {
             return Err(format!(
-                "planted run exited {c}: its command was killed by signal {}, which is not a red",
+                "planted run exited {c}, a shell's code for a command killed by signal {}, \
+                 which is not a red",
                 c - 128
             ))
         }
@@ -131,14 +158,16 @@ pub fn judge_planted(
     };
     if let Some(line) = could_not_run(regex, output, baseline) {
         return Err(format!(
-            "planted run {red}, but a program could not run, which is not a red: {}",
+            "planted run {red}, but a program could not run, which is not a red \
+             (if the check is meant to print this, let stderr_or_stdout_matches \
+             match this line): {}",
             line.trim()
         ));
     }
-    if let (Outcome::Exited(c @ (124 | 125 | 128 | 193..)), None) = (outcome, regex) {
+    if let (Outcome::Exited(c @ (124 | 125 | 128..)), None) = (outcome, regex) {
         return Err(format!(
             "planted run exited {c}, which mostly means that the check did not judge \
-             (timeout, git and ssh use such codes); it counts only when \
+             (timeout, git, ssh and crashes end that way); it counts only when \
              stderr_or_stdout_matches says what the check prints"
         ));
     }

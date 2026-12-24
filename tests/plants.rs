@@ -262,20 +262,14 @@ baseline = false
     (
         "killed-as-red",
         "src/verdict.rs",
-        "        Outcome::Exited(c @ 129..=192) => {
-            return Err(format!(
-                \"planted run exited {c}: its command was killed by signal {}, which is not a red\",
-                c - 128
-            ))
-        }
-",
-        "",
+        "Outcome::Exited(c @ (129 | 130 | 137 | 142 | 143 | 152)) =>",
+        "Outcome::Exited(c) if *c < 0 =>",
     ),
     (
         "rare-exit-as-red",
         "src/verdict.rs",
-        "(124 | 125 | 128 | 193..)), None) = (outcome, regex)",
-        "(124 | 125 | 128 | 193..)), None) = (&Outcome::TimedOut, regex)",
+        "(124 | 125 | 128..)), None) = (outcome, regex)",
+        "(124 | 125 | 128..)), None) = (&Outcome::TimedOut, regex)",
     ),
     (
         "not-started-as-red",

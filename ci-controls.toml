@@ -19,7 +19,7 @@ id = "killed-as-red"
 check = "Test"
 run = "cargo test --test selftest a_check_killed_inside_its_shell_is_fail"
 plant = "ci-controls/killed-as-red"
-stderr_or_stdout_matches = '"id":"KILL-plain".*"reason":"planted run exited 137".*"status":"PASS"'
+stderr_or_stdout_matches = '"id":"KILL-match".*"reason":"planted run exited 137, output matched.*"status":"PASS"'
 
 [[control]]
 id = "rare-exit-as-red"

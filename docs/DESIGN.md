@@ -29,11 +29,14 @@ A control FAILS when:
 - either run times out (a hang is not a red);
 - the command cannot start (exit 126/127 is not a red);
 - the planted run is killed by a signal (an OOM or runner kill is not a red),
-  also when a shell reports the kill as exit 129 to 192;
-- the planted run exits 124, 125, 128 or 193 to 255 and no regex is given;
-- the planted output says that a program could not run (no process, no memory,
-  no space, killed), unless the regex matches that very line or the green
-  baseline prints the same text;
+  also when a shell reports a kill from outside (exit 129, 130, 137, 142, 143
+  or 152);
+- the planted run exits 124, 125, 128 or any other code above 128, crashes
+  included, and no regex is given;
+- the planted output has one of a fixed list of texts for a program that could
+  not run (no process, no memory, no space, killed), unless a match of the
+  regex begins or ends on a line with that text, or the green baseline prints
+  the same text; other wordings are not noticed;
 - the regex does not match;
 - the plant directory is missing, or has no files and no deletes (a `delete`
   file with only comments counts as empty);
