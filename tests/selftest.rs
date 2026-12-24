@@ -539,6 +539,19 @@ const R7: &str = "stderr_or_stdout_matches = \"rule R7\"";
 #[test]
 fn a_check_killed_inside_its_shell_is_fail() {
     let f = Fixture::new("killed-inside");
+    // The bare codes first (KILL, TERM, HUP, INT, ALRM, XCPU): a shell may also
+    // print "Killed: 9", which the rule on texts catches by itself.
+    let codes = [137, 143, 129, 130, 142, 152];
+    let m: String = codes
+        .iter()
+        .map(|c| ctl(&format!("{c}"), &ends_with(*c), "plants/bad", R7))
+        .collect();
+    f.manifest("m.toml", &m);
+    let r = f.run_json("m.toml");
+    for c in codes {
+        assert_verdict(&r.control(&format!("{c}")), "FAIL", "killed by signal");
+    }
+
     let mut m = String::new();
     for sig in ["KILL", "TERM"] {
         let run = format!(
@@ -550,25 +563,13 @@ fn a_check_killed_inside_its_shell_is_fail() {
     f.manifest("m.toml", &m);
     let r = f.run_json("m.toml");
     for (sig, code) in [("KILL", 137), ("TERM", 143)] {
-        // "match" first: that is the one a missing rule turns into a PASS.
-        for kind in ["match", "plain"] {
+        for kind in ["plain", "match"] {
             let c = r.control(&format!("{sig}-{kind}"));
             assert_verdict(&c, "FAIL", &format!("killed by signal {}", code - 128));
             assert_eq!(c["planted_exit"], code);
         }
     }
     assert_eq!(r.code, 1);
-    // The other codes for a kill from outside: HUP, INT, ALRM, XCPU.
-    let codes = [129, 130, 142, 152];
-    let m: String = codes
-        .iter()
-        .map(|c| ctl(&format!("{c}"), &ends_with(*c), "plants/bad", R7))
-        .collect();
-    f.manifest("m.toml", &m);
-    let r = f.run_json("m.toml");
-    for c in codes {
-        assert_verdict(&r.control(&format!("{c}")), "FAIL", "killed by signal");
-    }
 }
 
 // 124 (timeout(1)), 125 (timeout or docker itself failed), 128 (git: fatal), a
