@@ -1,4 +1,8 @@
 witness MC/DC report (synthetic, plant bundle pack)
-decisions: 1
-conditions: 2
+measured-program: wohl-lease
+decisions-total: 1
+conditions-total: 2
+conditions-shown: 1
 gap-total: 1
+dead-total: 0
+PASS: synthetic

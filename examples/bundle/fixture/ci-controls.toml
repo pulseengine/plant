@@ -14,7 +14,7 @@ id = "witness-removed"
 check = "bundle verify"
 run = "bundle/verify.sh"
 plant = "ci-controls/witness-removed"
-stderr_or_stdout_matches = 'witness/mcdc-report\.txt has no .gap-total: N. line'
+stderr_or_stdout_matches = 'witness/mcdc-report\.txt has no .gap-total: N. line|witness/mcdc-report\.txt is not the witness report of the wohl-lease engine'
 
 [[control]]
 id = "attestation-removed"
@@ -35,7 +35,7 @@ id = "witness-altered"
 check = "bundle verify"
 run = "bundle/verify.sh"
 plant = "ci-controls/witness-altered"
-stderr_or_stdout_matches = 'unresolved MC/DC gap row'
+stderr_or_stdout_matches = 'unresolved MC/DC gap row|witness reports 1 gap\(s\) and 0 condition\(s\) never evaluated, but 0 are justified'
 
 [[control]]
 id = "attestation-altered"

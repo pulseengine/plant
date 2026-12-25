@@ -22,12 +22,17 @@ copy drifts. The contents are synthetic and small. The attestation is a
 | control | planted change | verify.sh rejects it because |
 |---|---|---|
 | trace-removed | both trace files deleted, and their lines dropped from the manifest | `trace/trace-export.yaml missing or empty` |
-| witness-removed | the MC/DC report deleted, and its line dropped | `witness/mcdc-report.txt has no 'gap-total: N' line` |
+| witness-removed | the MC/DC report deleted, and its line dropped | `witness/mcdc-report.txt has no 'gap-total: N' line`; newer: `is not the witness report of the wohl-lease engine` |
 | attestation-removed | the signed module and the key deleted, and their lines dropped | `signature verifier exited non-zero` |
 | trace-altered | coverage.json changed, manifest kept | `trace/coverage.json: FAILED` (checksum) |
-| witness-altered | `gap-total: 1`, manifest rewritten to match | `unresolved MC/DC gap row(s)` |
+| witness-altered | `conditions-shown: 1` and `gap-total: 1`, manifest rewritten to match | `unresolved MC/DC gap row(s)`; newer: `witness reports 1 gap(s) and 0 condition(s) never evaluated, but 0 are justified` |
 | attestation-altered | one byte of the signed module changed, manifest rewritten to match | the signature does not verify |
 | trace-rewritten (blind) | coverage.json changed, manifest rewritten to match | it doesn't |
+
+"Newer" is the message of the verify.sh proposed in wohl#171, which also wants
+the report to name its program and its counts. The sample report satisfies
+both, and the two controls accept either message, so wohl can run this pack
+with its own current script.
 
 A removal drops the piece's manifest lines too, so that the piece's own check
 rejects it, not the checksum step. The blind control is what `verify.sh`
@@ -43,7 +48,9 @@ wsc 0.12.1 from sigil's release. It accepts the binary only when SHA256SUMS.txt
 is signed by sigil's release workflow for that tag, and the binary matches.
 
 Measured on 2026-11-26 with wsc 0.12.1: real gate 6 of 6 PASS, stand-in 6 of 6
-FAIL-OPEN, blind 1 of 1 FAIL-OPEN.
+FAIL-OPEN, blind 1 of 1 FAIL-OPEN. Measured again on 2026-12-25 on macOS with
+sha256sum and wsc 0.13.0, with the same result for the verify.sh of wohl
+v0.7.0, of wohl main and of wohl#171.
 
 On macOS, wohl v0.7.0's verify.sh falls back to `shasum`, and that branch
 sends the per-file result to /dev/null. trace-altered then goes red with only
